@@ -1,11 +1,11 @@
 --[[
-	FishConfig.luau — Single source of truth for fish stats and Tetris grid shapes.
+	FishConfig.luau — Single source of truth for fish stats and cooler grid footprints.
 
-	Shape rules:
-	- shape is a list of normalized integer cells { x, y }, min x = 0 and min y = 0.
-	- Cells are rotation 0 only. Rotation (0/90/180/270) is applied at placement time.
-	- size = { w, h } must match the cells' bounding box (max x + 1, max y + 1).
-	- Units: value = Cash; minWeight / maxWeight in kg (server rolls the catch weight).
+	Footprint rules:
+	- width / height are the fish size in cooler grid cells (unrotated).
+	- Rotation swaps width and height at placement time (see GridUtils.luau).
+	- Units: value = base price in Ringgit (RM); minWeight / maxWeight in kg
+	  (the server rolls the catch weight).
 	- difficulty: 0.2..1.0. Higher = tension rises faster, dart pulls are stronger,
 	  and progress drains faster when tension is outside the sweet spot.
 	- dartSpeed: 0.5..2.0. Higher = the fish darts more often (sudden tension spikes).
@@ -41,11 +41,8 @@ FishConfig.fish = {
 		difficulty = 0.2,
 		dartSpeed = 0.5,
 		color = Color3.fromRGB(196, 208, 210),
-		shape = {
-			{ x = 0, y = 0 },
-			{ x = 1, y = 0 },
-		},
-		size = { w = 2, h = 1 },
+		width = 1,
+		height = 1,
 	},
 	{
 		id = "ikan_haruan",
@@ -58,12 +55,8 @@ FishConfig.fish = {
 		difficulty = 0.3,
 		dartSpeed = 0.7,
 		color = Color3.fromRGB(180, 160, 110),
-		shape = {
-			{ x = 0, y = 0 },
-			{ x = 0, y = 1 },
-			{ x = 1, y = 1 },
-		},
-		size = { w = 2, h = 2 },
+		width = 1,
+		height = 2,
 	},
 	{
 		id = "ikan_keli",
@@ -76,13 +69,8 @@ FishConfig.fish = {
 		difficulty = 0.45,
 		dartSpeed = 0.9,
 		color = Color3.fromRGB(110, 100, 70),
-		shape = {
-			{ x = 0, y = 0 },
-			{ x = 1, y = 0 },
-			{ x = 0, y = 1 },
-			{ x = 1, y = 1 },
-		},
-		size = { w = 2, h = 2 },
+		width = 1,
+		height = 2,
 	},
 	{
 		id = "ikan_baung",
@@ -95,12 +83,8 @@ FishConfig.fish = {
 		difficulty = 0.55,
 		dartSpeed = 1.1,
 		color = Color3.fromRGB(190, 150, 150),
-		shape = {
-			{ x = 0, y = 0 },
-			{ x = 1, y = 0 },
-			{ x = 2, y = 0 },
-		},
-		size = { w = 3, h = 1 },
+		width = 2,
+		height = 2,
 	},
 	{
 		id = "ikan_toman",
@@ -113,13 +97,8 @@ FishConfig.fish = {
 		difficulty = 0.95,
 		dartSpeed = 1.9,
 		color = Color3.fromRGB(170, 90, 60),
-		shape = {
-			{ x = 0, y = 0 },
-			{ x = 1, y = 0 },
-			{ x = 1, y = 1 },
-			{ x = 2, y = 1 },
-		},
-		size = { w = 3, h = 2 },
+		width = 1,
+		height = 3,
 	},
 }
 
@@ -142,16 +121,6 @@ function FishConfig.GetForZone(zoneId: string)
 		end
 	end
 	return result
-end
-
--- Returns the bounding box size { w, h } of a shape cell list.
-function FishConfig.GetShapeSize(cells)
-	local maxX, maxY = 0, 0
-	for _, cell in ipairs(cells) do
-		if cell.x > maxX then maxX = cell.x end
-		if cell.y > maxY then maxY = cell.y end
-	end
-	return { w = maxX + 1, h = maxY + 1 }
 end
 
 return FishConfig
