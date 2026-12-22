@@ -5,12 +5,23 @@
 	- shape is a list of normalized integer cells { x, y }, min x = 0 and min y = 0.
 	- Cells are rotation 0 only. Rotation (0/90/180/270) is applied at placement time.
 	- size = { w, h } must match the cells' bounding box (max x + 1, max y + 1).
-	- Units: value = Cash, weightRange in kg, reelDifficulty 0..1 (higher = harder).
+	- Units: value = Cash; minWeight / maxWeight in kg (server rolls the catch weight).
+	- difficulty: 0.2..1.0. Higher = tension rises faster, dart pulls are stronger,
+	  and progress drains faster when tension is outside the sweet spot.
+	- dartSpeed: 0.5..2.0. Higher = the fish darts more often (sudden tension spikes).
 ]]
 
 local FishConfig = {}
 
-FishConfig.ZONES = { "DockPond", "DeepCreek", "Swamp", "HiddenCove" }
+FishConfig.ZONES = { "KolamParit", "SungaiDalam", "Swamp", "HiddenCove" }
+
+-- Player-facing zone names. Internal ids above are used in code and data.
+FishConfig.ZONE_NAMES = {
+	KolamParit = "Kolam Parit",
+	SungaiDalam = "Sungai Dalam",
+	Swamp = "Swamp",
+	HiddenCove = "Hidden Cove",
+}
 
 FishConfig.RARITIES = {
 	Common = { order = 1, weight = 60, color = Color3.fromRGB(200, 200, 200) },
@@ -20,13 +31,15 @@ FishConfig.RARITIES = {
 
 FishConfig.fish = {
 	{
-		id = "PondMinnow",
-		name = "Pond Minnow",
-		zone = "DockPond",
+		id = "ikan_sepat",
+		name = "Ikan Sepat",
+		zone = "KolamParit",
 		rarity = "Common",
 		value = 8,
-		weightRange = { 0.2, 0.8 },
-		reelDifficulty = 0.2,
+		minWeight = 0.2,
+		maxWeight = 0.8,
+		difficulty = 0.2,
+		dartSpeed = 0.5,
 		color = Color3.fromRGB(196, 208, 210),
 		shape = {
 			{ x = 0, y = 0 },
@@ -35,13 +48,15 @@ FishConfig.fish = {
 		size = { w = 2, h = 1 },
 	},
 	{
-		id = "GutterPerch",
-		name = "Gutter Perch",
-		zone = "DockPond",
+		id = "ikan_haruan",
+		name = "Ikan Haruan",
+		zone = "KolamParit",
 		rarity = "Common",
 		value = 14,
-		weightRange = { 0.5, 1.4 },
-		reelDifficulty = 0.3,
+		minWeight = 0.5,
+		maxWeight = 1.4,
+		difficulty = 0.3,
+		dartSpeed = 0.7,
 		color = Color3.fromRGB(180, 160, 110),
 		shape = {
 			{ x = 0, y = 0 },
@@ -51,13 +66,15 @@ FishConfig.fish = {
 		size = { w = 2, h = 2 },
 	},
 	{
-		id = "MudbellyCatfish",
-		name = "Mudbelly Catfish",
-		zone = "DockPond",
+		id = "ikan_keli",
+		name = "Ikan Keli",
+		zone = "KolamParit",
 		rarity = "Uncommon",
 		value = 28,
-		weightRange = { 1.5, 3.2 },
-		reelDifficulty = 0.45,
+		minWeight = 1.5,
+		maxWeight = 3.2,
+		difficulty = 0.45,
+		dartSpeed = 0.9,
 		color = Color3.fromRGB(110, 100, 70),
 		shape = {
 			{ x = 0, y = 0 },
@@ -68,13 +85,15 @@ FishConfig.fish = {
 		size = { w = 2, h = 2 },
 	},
 	{
-		id = "CreekTrout",
-		name = "Creek Trout",
-		zone = "DeepCreek",
+		id = "ikan_baung",
+		name = "Ikan Baung",
+		zone = "SungaiDalam",
 		rarity = "Uncommon",
 		value = 36,
-		weightRange = { 1.0, 2.4 },
-		reelDifficulty = 0.5,
+		minWeight = 1.0,
+		maxWeight = 2.4,
+		difficulty = 0.55,
+		dartSpeed = 1.1,
 		color = Color3.fromRGB(190, 150, 150),
 		shape = {
 			{ x = 0, y = 0 },
@@ -84,13 +103,15 @@ FishConfig.fish = {
 		size = { w = 3, h = 1 },
 	},
 	{
-		id = "RustjawPike",
-		name = "Rustjaw Pike",
-		zone = "DeepCreek",
+		id = "ikan_toman",
+		name = "Ikan Toman",
+		zone = "SungaiDalam",
 		rarity = "Rare",
 		value = 78,
-		weightRange = { 2.5, 6.0 },
-		reelDifficulty = 0.7,
+		minWeight = 2.5,
+		maxWeight = 6.0,
+		difficulty = 0.95,
+		dartSpeed = 1.9,
 		color = Color3.fromRGB(170, 90, 60),
 		shape = {
 			{ x = 0, y = 0 },

@@ -18,55 +18,51 @@ Network.FolderName = "Remotes"
 
 -- Declared remotes. Each entry documents its contract.
 Network.Remotes = {
-	-- Phase 0: initial player data sync
-	GetPlayerData = {
-		className = "RemoteFunction",
-		direction = "ClientToServer",
-		rateLimitPerSecond = 1,
-		phase = 0,
-		requestType = "{}",
-		responseType = "{ ok: boolean, data: PlayerData }",
-		notes = "Returns a sanitized PlayerData snapshot for the calling player.",
-	},
-
-	-- Phase 2: fishing
+	-- Phase 1: core fishing loop
 	CastRequest = {
 		className = "RemoteEvent",
 		direction = "ClientToServer",
 		rateLimitPerSecond = 2,
-		phase = 2,
+		phase = 1,
 		requestType = "{ zoneId: string, aimPoint: Vector3 }",
-		notes = "Server checks rod reach, zone access, cooldown. Replies with CastResult.",
+		notes = "zoneId is a client hint. Server detects the zone from aimPoint using parts tagged 'FishingZone' (attribute ZoneId: KolamParit, SungaiDalam, Swamp, HiddenCove), then checks rod reach, zone access, and cooldown.",
 	},
 	CastResult = {
 		className = "RemoteEvent",
 		direction = "ServerToClient",
-		phase = 2,
+		phase = 1,
 		requestType = "{ ok: boolean, reason: string?, castId: number? }",
-		notes = "castId is server-generated; client echoes it in ReelInput.",
+		notes = "castId is server-generated; client echoes it in ReelInput. reason codes: Cooldown, Busy, InvalidRequest, NoCharacter, OutOfReach, NotWater, ZoneLocked, NoFish.",
+	},
+	FishingState = {
+		className = "RemoteEvent",
+		direction = "ServerToClient",
+		phase = 1,
+		requestType = "{ castId: number, state: 'Casting'|'Waiting'|'Bite'|'Reeling', zoneId: string?, tension: number?, progress: number?, danger: boolean?, sweetMin: number?, sweetMax: number?, biteWindowSeconds: number? }",
+		notes = "Intermediate state updates for the fishing state machine. Fish identity is never sent before the catch is resolved.",
 	},
 	ReelInput = {
 		className = "RemoteEvent",
 		direction = "ClientToServer",
-		rateLimitPerSecond = 8,
-		phase = 2,
-		requestType = "{ castId: number, action: string }",
-		notes = "action is e.g. 'reel'. Server owns timing and decides the outcome.",
+		rateLimitPerSecond = 12,
+		phase = 1,
+		requestType = "{ castId: number, action: 'hook'|'hold'|'release' }",
+		notes = "hook during Bite starts Reeling. hold/release toggle reeling during Reeling. Server owns tension, progress, and timing.",
 	},
 	ReelResult = {
 		className = "RemoteEvent",
 		direction = "ServerToClient",
-		phase = 2,
-		requestType = "{ castId: number, ok: boolean, fishId: string?, value: number?, reason: string? }",
-		notes = "Sent when the catch is resolved or rejected.",
+		phase = 1,
+		requestType = "{ castId: number, ok: boolean, fishId: string?, rarity: string?, weight: number?, value: number?, zoneId: string?, zoneName: string?, reason: string? }",
+		notes = "Final result of a cast. reason codes: MissedBite, LineSnapped, Escaped, Cancelled. weight is rolled server-side from FishConfig minWeight/maxWeight; value is the fish base price in Ringgit (RM). zoneId/zoneName let the Catch Card show the zone display name.",
 	},
 
-	-- Phase 3: cooler grid placement
+	-- Phase 2: cooler grid placement
 	PlaceFishRequest = {
 		className = "RemoteEvent",
 		direction = "ClientToServer",
 		rateLimitPerSecond = 5,
-		phase = 3,
+		phase = 2,
 		requestType = "{ uid: string, gridX: number, gridY: number, rotation: number }",
 		notes = "rotation is 0/90/180/270. Server checks bounds, overlap, and box grid size.",
 	},
@@ -74,47 +70,56 @@ Network.Remotes = {
 		className = "RemoteEvent",
 		direction = "ClientToServer",
 		rateLimitPerSecond = 5,
-		phase = 3,
+		phase = 2,
 		requestType = "{ uid: string }",
 		notes = "Removes a fish from the cooler grid (server validates ownership).",
 	},
 
-	-- Phase 4: market
+	-- Phase 3: market
 	SellFishRequest = {
 		className = "RemoteEvent",
 		direction = "ClientToServer",
 		rateLimitPerSecond = 3,
-		phase = 4,
+		phase = 3,
 		requestType = "{ uid: string, marketId: string }",
 		notes = "Server computes price from FishConfig value x caravan priceMultiplier.",
 	},
 
-	-- Phase 5: gear purchases
+	-- Phase 4: gear purchases
 	BuyGearRequest = {
 		className = "RemoteEvent",
 		direction = "ClientToServer",
 		rateLimitPerSecond = 2,
-		phase = 5,
+		phase = 4,
 		requestType = "{ gearType: 'Rod' | 'Box' | 'Caravan', targetTier: number }",
 		notes = "Server checks targetTier == ownedTier + 1 and enough Cash.",
 	},
 
-	-- Player state sync (Phases 2+)
+	-- Phase 5: persistence and player state sync
+	GetPlayerData = {
+		className = "RemoteFunction",
+		direction = "ClientToServer",
+		rateLimitPerSecond = 1,
+		phase = 5,
+		requestType = "{}",
+		responseType = "{ ok: boolean, data: PlayerData }",
+		notes = "Returns a sanitized PlayerData snapshot for the calling player.",
+	},
 	DataChanged = {
 		className = "RemoteEvent",
 		direction = "ServerToClient",
-		phase = 2,
+		phase = 5,
 		requestType = "{ reason: string, data: PlayerData }",
 		notes = "Full sanitized snapshot. reason is a short tag such as 'catch', 'place', 'sell', 'buy'.",
 	},
 
-	-- Phase 7: localized zone events
+	-- Phase 6: localized zone events
 	ZoneEventChanged = {
 		className = "RemoteEvent",
 		direction = "ServerToClient",
-		phase = 7,
+		phase = 6,
 		requestType = "{ zoneId: string, active: boolean, eventType: string?, endsAt: number? }",
-		notes = "Only one zone is affected. Server time (os.clock or workspace time) used for endsAt.",
+		notes = "Only one zone is affected. Server time (os.clock) used for endsAt.",
 	},
 }
 

@@ -24,8 +24,8 @@ GearConfig.Rods = {
 		reelSpeed = 1.0,
 		biteWindowSeconds = 1.1,
 		luckBonus = 0.0,
-		zoneAccess = { "DockPond" },
-		description = "A wire coat hanger and a lot of hope. Dock fishing only.",
+		zoneAccess = { "KolamParit" },
+		description = "A wire coat hanger and a lot of hope. Kolam Parit only.",
 	},
 	{
 		tier = 2,
@@ -36,8 +36,8 @@ GearConfig.Rods = {
 		reelSpeed = 1.35,
 		biteWindowSeconds = 0.95,
 		luckBonus = 0.15,
-		zoneAccess = { "DockPond", "DeepCreek" },
-		description = "Smoother reel. Opens DeepCreek.",
+		zoneAccess = { "KolamParit", "SungaiDalam" },
+		description = "Smoother reel. Opens Sungai Dalam.",
 	},
 	{
 		tier = 3,
@@ -48,7 +48,7 @@ GearConfig.Rods = {
 		reelSpeed = 1.7,
 		biteWindowSeconds = 0.85,
 		luckBonus = 0.35,
-		zoneAccess = { "DockPond", "DeepCreek", "Swamp", "HiddenCove" },
+		zoneAccess = { "KolamParit", "SungaiDalam", "Swamp", "HiddenCove" },
 		description = "Rumored to pull things that should stay sunk. Opens every zone.",
 	},
 }

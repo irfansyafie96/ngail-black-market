@@ -4,33 +4,44 @@
 | Phase | Scope | Status |
 | --- | --- | --- |
 | 0. Foundation | Memory Bank, Rojo project, shared Network/FishConfig/GearConfig | ✅ Done |
-| 1. Map & World | Static map (dock, market, caravan spot), zone markers, server/client bootstrap, minimal HUD | ⬜ Not started |
-| 2. Fishing Core | Cast, bite minigame, server catch resolution, `CastRequest`/`ReelInput`/`ReelResult`/`DataChanged` | ⬜ Not started |
-| 3. Cooler Grid Inventory | Tetris placement, rotation, server validation, box tiers grid size | ⬜ Not started |
-| 4. Economy & Black Market | Market stall, sell flow, caravan sale slots, pricing, Cash | ⬜ Not started |
-| 5. Gear Progression | Shop, rod/box/caravan tier purchases, zone unlocks, equip | ⬜ Not started |
-| 6. Persistence & Multiplayer | DataStore load/save (pcall + UpdateAsync + retry + reconcile), leaderboard, shared world sync | ⬜ Not started |
-| 7. Events, Polish & Launch | Zone events (explosives/poison, 60–90s, one zone), Swamp/HiddenCove fish, mobile UI polish, audio/visual pass | ⬜ Not started |
+| 1. Core Fishing Loop | Greybox Kolam Parit + Sungai Dalam map, Bootstrap, FishingManager state machine, FishingUI (cast arc, bobber, Theme A tension reel, Catch Card with OK button), Malay fish/zone names | 🟡 Implemented, needs Play test |
+| 2. Cooler Grid Inventory | Tetris placement, rotation, server validation, box tier grids, `DataChanged` | ⬜ Not started |
+| 3. Economy & Black Market | Market stall, sell flow, caravan sale slots, pricing, Cash | ⬜ Not started |
+| 4. Gear Progression | Shop, rod/box/caravan tier purchases, equip, zone unlocks | ⬜ Not started |
+| 5. Persistence & Multiplayer | DataStore load/save (pcall + UpdateAsync + retry + reconcile), `GetPlayerData`/`DataChanged`, leaderboard, world sync | ⬜ Not started |
+| 6. Events & World Systems | Zone events (explosives/poison, 60–90s, one zone), Swamp/HiddenCove fish + zones | ⬜ Not started |
+| 7. Polish & Launch | Mobile UI polish, audio/visual pass, balance, launch prep | ⬜ Not started |
 
 ## What works
-- Shared config modules compile-ready as pure data (no runtime wiring yet):
-  - `FishConfig`: 5 fish — Pond Minnow, Gutter Perch, Mudbelly Catfish (`DockPond`); Creek Trout, Rustjaw Pike (`DeepCreek`).
-  - `GearConfig`: 3 rods, 3 boxes (4x3 / 5x4 / 6x5), 3 caravans.
-  - `Network`: all Phase 0–7 remotes declared; `Init()` and `Get()` helpers exist.
-- `default.project.json` created for Rojo.
+- **Phase 0:** shared configs (`FishConfig` 5 fish, `GearConfig` 3 rods / 3 boxes / 3 caravans, `Network` remote declarations + `Init()`/`Get()`), `default.project.json`.
+- **Phase 1 (written, not yet Play tested):**
+  - Greybox map in Studio: `Workspace.Map.DockPond` (water + dock), `Workspace.Map.DeepCreek` (water + creek dock + path). Water parts tagged `FishingZone` with `ZoneId` attributes `KolamParit` and `SungaiDalam` (updated and verified via Studio MCP). All parts anchored; spawn on dock. Verified with MCP (tags, attributes, anchored = true, 0 unanchored parts).
+  - `Bootstrap.server.luau` initializes remotes.
+  - `FishingManager.server.luau` runs the server-authoritative state machine, zone and rod-tier checks, weighted fish roll, session counter + Output print.
+  - `FishingUI.client.luau` gives mobile/PC controls, cast arc bar, bobber dip indicator, tension reel bar with red danger pulse, and a Catch Card (fish icon, name, rarity badge, weight, base price).
+  - Final polish pass: idle/slack escape (`Escaped`), faster slack drain, 1.2s post-catch/escape cooldown on server + client, input-release gate before a new cast, reel bar moved to bottom-left clear of the avatar, `minWeight`/`maxWeight` per fish with server-rolled weight sent in `ReelResult`.
+  - UI, Content & Setting refinement pass: Malaysia setting in Memory Bank; zones renamed `DockPond` -> `KolamParit` and `DeepCreek` -> `SungaiDalam` with display names (`ZONE_NAMES`); Malay fish names and ids (`ikan_sepat` / Ikan Sepat, `ikan_haruan` / Ikan Haruan, `ikan_keli` / Ikan Keli, `ikan_baung` / Ikan Baung, `ikan_toman` / Ikan Toman); easy fish dart softer and less often (quadratic impulse, delay stretch); reel bar restyled to Theme A (slate + brass + muted teal + cream-amber needle); Catch Card auto-dismiss removed and `OK` button added (`E` and tap also dismiss after 0.35s). Studio water part `ZoneId` attributes updated to `KolamParit` and `SungaiDalam`.
 
 ## Left to build
-- Everything in Phases 1–7 listed above.
-- Swamp and HiddenCove fish entries.
+- Studio Play test of Phase 1.
+- Everything in Phases 2–7.
+- Swamp and HiddenCove zones and fish entries.
 - DataStore service and reconciliation.
 
 ## Known issues / gaps
-- `src/server` and `src/client` contain only `.gitkeep` placeholders; no server or client code exists yet.
-- Rojo install not verified locally.
-- Studio place "Place1" is unsaved to cloud (`persistedToCloud: false`) and has no game content.
-- `Network.Init()` is not called yet.
+- Rojo is not installed locally; `src/` scripts are not in Studio yet, so the fishing loop cannot run until Rojo sync or manual copy.
+- Studio place "Place1" is not saved to cloud (`persistedToCloud: false`).
+- `DevRodTier` attribute is a temporary Phase 1 test hook (no shop/upgrade system yet).
+- No DataStore; catches are temporary session data and reset on rejoin.
+- Luau files have not been compiled here (no `luau` / `rojo` binary on the machine).
 
 ## Evolution of decisions
-- Phase 0: chose normalized `{x, y}` cell lists for fish shapes; rotation handled at placement time.
-- Phase 0: linear tiers stored as `OwnedRodTier` / `OwnedBoxTier` / `OwnedCaravanTier`.
-- Phase 0: full `PlayerData` snapshot over `DataChanged` for simplicity; can move to diffs later if payload grows.
+- Phase 0: normalized `{x, y}` fish shape cells; rotation at placement time. Linear tiers stored as `Owned*Tier`.
+- Phase 1 (roadmap change): user renamed Phase 1 to **Core Fishing Loop**; old Phase 1 (Map & World) and old Phase 2 (Fishing Core) are merged into it, and later phases are renumbered.
+- Phase 1: zone is detected server-side from the aim point on `FishingZone`-tagged parts; client `zoneId` is only a hint.
+- Phase 1: `FishingState` remote added for intermediate state updates; fish identity sent only in `ReelResult`.
+- Phase 1: catch toast shows fish name + base price only (no Cash yet).
+- Phase 1: catch toast shows fish name + base price only (no Cash yet).
+- Phase 1 polish: sweet-spot reeling model with `difficulty` and `dartSpeed` per fish; client lerps bars in `RenderStepped`; client-only rod, bobber, and line visuals. Fish `reelDifficulty` was replaced by `difficulty`.
+- Phase 1 final polish: `weightRange` replaced by `minWeight`/`maxWeight`; catch toast replaced by the Catch Card; slack timeout (3.5s) or 1.2s at 0 progress while not holding -> `Escaped`; 1.2s cast cooldown on server and client; input must be released after a result before the next cast.
+- Phase 1 refinement pass: game setting is Malaysia (realistic local habitats, Malay fish/zone names, night-dock noir tone). Zone ids changed before DataStore exists: `KolamParit`, `SungaiDalam`. Fish ids changed to Malay snake_case (`ikan_sepat`, `ikan_haruan`, `ikan_keli`, `ikan_baung`, `ikan_toman`); display `name` is Malay. Fish darts use quadratic difficulty impulse and an easy-fish delay stretch. Reel bar uses Theme A. Catch Card stays until the player dismisses it (`OK` / tap / `E`).

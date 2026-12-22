@@ -3,6 +3,9 @@
 ## Why it exists
 Players like short, cozy, slightly creepy fishing loops and the satisfaction of packing a grid well. A black-market selling layer adds risk and progression: the fish are not just trophies, they are stock to move.
 
+## Setting
+Malaysia. Freshwater ponds and drains (`Kolam Parit`) lead to deep rivers (`Sungai Dalam`), then future mangrove and sea zones. Fish and zone names are authentic Malay (`Ikan Sepat`, `Ikan Haruan`, `Ikan Keli`, `Ikan Baung`, `Ikan Toman`). The tone is Malaysian night-dock noir: *Dredge* x kampung — warm lamp light, dark water, quiet river nights, shady buyers.
+
 ## Inspiration
 **Dredge x Alice Greenfinger x Schedule 1**
 - *Dredge*: moody fishing, strange fish, zone-based hazards and events.

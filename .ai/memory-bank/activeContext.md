@@ -1,29 +1,86 @@
 # Active Context — Ngail: Black Market
 
 ## Current milestone
-**Phase 0 — Foundation** (just completed).
+**Phase 1 — Core Fishing Loop** (implemented, needs in-Studio Play test). Phase 2 is not started.
 
-## Recent changes
-- Created the Memory Bank in `.ai/memory-bank/` (6 core files + `testChecklist.md`).
-- Added `default.project.json` for Rojo (`src/server`, `src/client`, `src/shared`).
-- Added `src/shared/Network.luau`: declared all planned remotes with directions, rate limits, payload shapes, and phases. No runtime creation yet except `Network.Init()` helper.
-- Added `src/shared/FishConfig.luau`: 5 starter fish with Tetris shapes across `DockPond` and `DeepCreek`. Swamp and HiddenCove are declared but have no fish yet.
-- Added `src/shared/GearConfig.luau`: 3 rod tiers, 3 cooler box grid tiers (4x3, 5x4, 6x5), 3 caravan tiers.
-- Added empty `.gitkeep` files in `src/server` and `src/client` so Rojo has both paths. No scripts yet.
+## Recent changes (Phase 1 cosmetic polish pass)
+- **Currency is Malaysian Ringgit:** Catch Card shows `Base price  RM 28` instead of `$28`. Server catch print uses `base price RM 28` and includes the zone display name.
+- **Action button matches Theme A:** `CAST` / `WAIT` / `HOLD TO REEL` button uses dark charcoal `(30, 35, 40)` or slate `(20, 24, 28)` background, aged brass 2px `UIStroke`, and cream-amber text. `WAIT` uses dimmer text; `HOOK!` keeps the red urgent background. The old flat `GOLD`/`AMBER` button colors are removed.
+- **Catch Card polish:**
+  - Outer card stroke is now always thin aged brass (`BRASS`, 1.5px), not rarity-colored. The fish icon keeps its rarity-colored stroke.
+  - New `Zone` label in small muted grey text beneath the rarity badge, showing `FishConfig.ZONE_NAMES[zoneId]` (e.g. `Kolam Parit`, `Sungai Dalam`).
+  - `ReelResult` catch payload now includes `zoneId` and `zoneName`; `Network.luau` note updated.
+  - Rows moved up to fit the zone line: name, badge, zone, weight, price (`RM`), `OK` button.
+- **Reeling bar clarity:** added a small `TENSION` tag (brass, right side of the hint row) and a small `PROGRESS` label (teal, above the thin teal progress bar). The progress bar moved down to y=60 inside the same 74px panel.
 
-## Next steps (Phase 1 — Map & World)
-1. Create `src/server` bootstrap script (`init.server.luau`) that calls `Network.Init()`.
-2. Build the static map: dock, shop/market stall, caravan parking spot, and zone markers for `DockPond` and `DeepCreek` (start small).
-3. Mark all static parts `Anchored = true`.
-4. Add `src/client` bootstrap and a minimal HUD (Cash + zone name).
+## Earlier changes (Phase 1 UI, Content & Setting refinement pass)
+- **Malaysia setting recorded** in `projectbrief.md` and `productContext.md`: realistic local habitats (pond/drain -> deep river -> future mangrove/sea), Malay fish and zone names, night-dock noir tone (*Dredge* x kampung).
+- **Zone ids renamed (clean break before Phase 2/DataStore):**
+  - `DockPond` -> `KolamParit` (display name `Kolam Parit`)
+  - `DeepCreek` -> `SungaiDalam` (display name `Sungai Dalam`)
+  - FishConfig has `ZONES` (ids) and `ZONE_NAMES` (display names). GearConfig `zoneAccess` and descriptions updated; `FishingManager` comment and `Network.luau` notes updated.
+- **Malay fish names and ids** (`FishConfig.fish[]`; stats, rarities, habitats and weights unchanged):
+  - `id = "ikan_sepat"`, `name = "Ikan Sepat"` (`KolamParit`)
+  - `id = "ikan_haruan"`, `name = "Ikan Haruan"` (`KolamParit`)
+  - `id = "ikan_keli"`, `name = "Ikan Keli"` (`KolamParit`)
+  - `id = "ikan_baung"`, `name = "Ikan Baung"` (`SungaiDalam`)
+  - `id = "ikan_toman"`, `name = "Ikan Toman"` (`SungaiDalam`)
+  - No old English fish ids remain in `src/`.
+- **Softer fish darts on easy fish** (`FishingManager`):
+  - Dart impulse is now quadratic in difficulty: `2 + difficulty^2 * 18` (Ikan Sepat 2.7, Ikan Haruan 3.6, Ikan Keli 5.6, Ikan Baung 7.4, Ikan Toman 18.2). Toman stays aggressive.
+  - Dart delay is stretched for easy fish: `(jitter / dartSpeed) * (1.9 - difficulty)`, clamped to `0.35..3.2s` (Ikan Sepat ~2.7-3.2s, Ikan Toman ~0.4-0.6s).
+- **Reel bar Theme A (Dredge / Noir Harbour)** in `FishingUI`:
+  - Panel: dark slate `(20, 24, 28)` with aged brass border `(176, 140, 78)`.
+  - Bars: near-black slate background `(13, 16, 19)` with thin brass strokes; tension fill is brass (pulses red in danger); progress fill is muted teal `(92, 168, 158)`; sweet-spot band is muted teal; danger band is rust red.
+  - New cream-amber **needle marker** `(255, 226, 166)` on the tension bar, moved every frame to `shownTension / 100` with dark outline.
+  - Still bottom-left (`AnchorPoint (0, 1)`, position `(0, 16, 1, -24)`, `MaxSize 340x74`), clear of the avatar and action button.
+- **Catch Card OK button, no auto-dismiss** (`FishingUI`):
+  - Card is now 160 tall (max 320x160), slate background with rarity-colored stroke.
+  - Removed the 2.0s auto-dismiss timer and `CATCH_CARD_DURATION`. The card stays until dismissed.
+  - Added styled `OK` button (dark charcoal `(30, 35, 40)` + aged brass stroke) under the price row.
+  - Dismiss by `OK` button, tapping/clicking the card, or pressing `E`, all after a `0.35s` input guard. `E` while the card is visible dismisses the card and does not cast.
+  - The 1.2s post-catch cast cooldown (server `castCooldownUntil`, client `castLockUntil` + `WAIT` button) is unchanged.
+  - Card still hides when a new cast starts.
+
+## Earlier changes (Phase 1)
+- **Greybox map in Studio** (`Workspace.Map`, all parts anchored):
+  - `Map.DockPond.DockPond_Water` — Part 44x1x24, tagged `FishingZone`, attribute `ZoneId = "KolamParit"` (updated via Studio MCP).
+  - `Map.DockPond.Dock` — Model: wooden Deck + 4 posts over the water.
+  - `Map.DeepCreek.DeepCreek_Water` — Part 44x1x24 at x=60, tagged `FishingZone`, attribute `ZoneId = "SungaiDalam"` (updated via Studio MCP).
+  - `Map.DeepCreek.CreekDock` — Model: smaller deck + 2 posts. `Map.DeepCreek.Path` connects the zones.
+  - `Workspace.SpawnLocation` moved onto the dock at (0, 3.1, -9), resized to 6x1x6.
+- **`src/shared/Network.luau`**: `FishingState` remote added; Phase 1 remotes `CastRequest`, `CastResult`, `FishingState`, `ReelInput`, `ReelResult`. Later-phase remotes kept with phase numbers (2 grid, 3 market, 4 gear, 5 persistence, 6 zone events).
+- **`src/server/Bootstrap.server.luau`**: calls `Network.Init()` and prints the remote count.
+- **`src/server/FishingManager.server.luau`**: server-authoritative state machine Casting -> Waiting -> Bite -> Reeling -> Caught/Escaped. Zone detected from aim point inside `FishingZone` parts, rod reach + rod `zoneAccess` checks, weighted fish roll (zone rarity + rod luck). Temporary session table per player (`RodTier = 1`, `CaughtCount`); prints catches and increments `CaughtCount`. Token-bucket rate limiting from `Network` contracts.
+- **`src/client/FishingUI.client.luau`**: full code-built UI (cast arc, bobber dip + BITE bar, reel bar, Catch Card, toast, action button) and client-only world visuals (rod in right hand, bobber at aim point, line from rod tip to bobber).
+- **Phase 1 polish:**
+  - Sweet-spot reeling: tension 30–70 is the sweet spot (progress rises). Below 30 = slack (progress drains `(16 + difficulty*14)/s`). Above 70 = danger (progress drains `(8 + difficulty*16)/s`, tension climbs faster). Tension >= 100 = `LineSnapped`.
+  - Idle escape: `Escaped` after `3.5s` continuous slack OR `1.2s` at 0 progress while not holding.
+  - Post-catch/escape cooldown `CAST_COOLDOWN = 1.2s` on server and client; input must be released after a result before the next cast.
+  - `FishConfig` fish use `minWeight` / `maxWeight`; server rolls weight (2 decimals) and sends `rarity` + `weight` in `ReelResult`.
+
+## Next steps
+1. Sync `src/` to Studio (Rojo or manual copy) and Play test Phase 1: cast at Kolam Parit, hook, reel in the sweet spot, verify Catch Card (icon/badge/weight/price), OK button/tap/E dismiss and no auto-dismiss; verify easy fish darts are gentle and Ikan Toman darts hard; verify idle escape (~1.2s) and 3.5s slack escape; verify 1.2s cooldown (`Cooldown` + `WAIT`); verify `Escaped` toast, snap at >=100, Sungai Dalam rejection with tier 1, `DevRodTier=2` unlock; check reel bar + needle on a small phone screen.
+2. Tune balance if needed after play test.
+3. Proceed to Phase 2 only when the user asks.
 
 ## Active decisions
-- Fish shape = list of normalized `{x, y}` integer cells. Rotation is done at placement time (0/90/180/270 degrees); config stores rotation 0 only.
-- Tiers are linear: owning tier N implies owning all lower tiers. `PlayerData` stores `OwnedRodTier`, `OwnedBoxTier`, `OwnedCaravanTier`.
-- Rod tiers gate zone access via `zoneAccess` in `GearConfig`.
-- Remotes are declared up front in `Network.luau` with a `phase` field; only create/use them in their phase.
-- `DataChanged` sends a full sanitized `PlayerData` snapshot to keep client sync simple in early phases.
+- Client sends `CastRequest { zoneId (hint only), aimPoint }`. Server detects the zone from the aim point; it never trusts `zoneId` or game results.
+- Fish is rolled at cast start but its identity is not sent to the client until `ReelResult`.
+- Tension model: hold raises tension, release lowers it. Sweet spot is tension 30–70: progress rises only inside it, drains faster above 70. Line snaps at 100. Server owns all of this; client only smooths the display.
+- Fish `difficulty` sets tension rise, progress gain, drain rates and dart impulse (quadratic); `dartSpeed` sets dart frequency with an easy-fish delay stretch.
+- Zone internal ids: `KolamParit`, `SungaiDalam`, `Swamp`, `HiddenCove`. Display names live in `FishConfig.ZONE_NAMES`.
+- Fish ids are Malay snake_case (`ikan_sepat`, `ikan_haruan`, `ikan_keli`, `ikan_baung`, `ikan_toman`); `name` is the Malay display name.
+- Catch Card has no timer; player dismisses it with `OK`, a tap, or `E` (0.35s guard).
+- Temporary server-only test hook: Player attribute `DevRodTier` (clamped 1..3). Client reads it only to pick the aim ray length.
+- Reel bar UI theme is "Theme A" (Dredge / Noir Harbour): dark slate, aged brass border, muted teal progress, cream-amber needle. The action button and Catch Card use the same theme.
+- Currency is Malaysian Ringgit; display text uses `RM` (for example `RM 28`). Fish `value` and prices stay as plain numbers in config.
+- Catch Card outer border is always brass; rarity color shows on the fish icon stroke and rarity badge. The card shows the zone display name beneath the badge.
+- Roadmap (Phases 0–7): 0 Foundation, 1 Core Fishing Loop, 2 Cooler Grid Inventory, 3 Economy & Black Market, 4 Gear Progression, 5 Persistence & Multiplayer, 6 Zone Events & World Systems, 7 Polish & Launch.
 
 ## Project insights
-- Workspace in the open Studio place ("Place1") has only default objects: Camera, Baseplate (+Texture), Terrain, SpawnLocation (+Decal). No game content yet.
-- No DataStore code exists yet; must follow pcall + UpdateAsync + retry + `reconcile(defaultData, loadedData)` when Phase 6 starts.
+- Studio place is saved to cloud (`persistedToCloud: true`, placeId 105013754535017).
+- Scripts live in `src/` only; Rojo is not installed on this machine, so Studio does not have the scripts yet. Use Rojo or copy scripts into Studio to Play test.
+- Water parts are `CanCollide = false`, `CanTouch = false` so the player walks on the land/Baseplate and raycasts still hit the water.
+- `FishingUI` is one LocalScript; all GUI is created in code (no `.rbxmx` assets).
+- Studio is connected again (instance `e8346080-72f4-44c3-bed6-ff6160db8865`). Both water part `ZoneId` attributes now hold the new ids; part/model names in Explorer are still the old `DockPond` / `DeepCreek` (optional to rename).

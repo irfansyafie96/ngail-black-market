@@ -1,0 +1,1310 @@
+--[[
+	FishingUI.client.luau — Phase 1 mobile-first fishing UI.
+
+	Flow (driven by server FishingState events):
+		Idle -> Cast arc bar -> Bobber waiting / BITE! -> Tension reel bar -> Catch Card
+
+	Controls:
+		Mobile: one big action button (press / hold / release).
+		PC: Left Click or E (press / hold / release).
+		Clicks on UI buttons and typing in chat are ignored. Space is not used
+		because it conflicts with jumping.
+
+	The client only sends intent (CastRequest, ReelInput). Tension, progress,
+	and the catch result always come from the server.
+]]
+
+local CollectionService = game:GetService("CollectionService")
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local RunService = game:GetService("RunService")
+local TweenService = game:GetService("TweenService")
+local UserInputService = game:GetService("UserInputService")
+local Workspace = game:GetService("Workspace")
+
+local player = Players.LocalPlayer
+local playerGui = player:WaitForChild("PlayerGui")
+
+local Shared = ReplicatedStorage:WaitForChild("Shared")
+local Network = require(Shared:WaitForChild("Network"))
+local FishConfig = require(Shared:WaitForChild("FishConfig"))
+local GearConfig = require(Shared:WaitForChild("GearConfig"))
+
+local CastRequest = Network.Get("CastRequest")
+local CastResult = Network.Get("CastResult")
+local FishingState = Network.Get("FishingState")
+local ReelInput = Network.Get("ReelInput")
+local ReelResult = Network.Get("ReelResult")
+
+-- Colors
+local GOLD = Color3.fromRGB(232, 190, 80)
+local RED = Color3.fromRGB(235, 70, 70)
+local PANEL_DARK = Color3.fromRGB(16, 18, 24)
+local TEXT_LIGHT = Color3.fromRGB(235, 235, 235)
+
+-- Theme A (Dredge / Noir Harbour): dark slate, aged brass, muted teal, cream-amber.
+local NOIR_SLATE = Color3.fromRGB(20, 24, 28)
+local NOIR_CHARCOAL = Color3.fromRGB(30, 35, 40)
+local NOIR_BAR_BG = Color3.fromRGB(13, 16, 19)
+local BRASS = Color3.fromRGB(176, 140, 78)
+local TEAL = Color3.fromRGB(62, 128, 126)
+local TEAL_BRIGHT = Color3.fromRGB(92, 168, 158)
+local CREAM_AMBER = Color3.fromRGB(255, 226, 166)
+local DANGER_RUST = Color3.fromRGB(170, 62, 52)
+
+local REASON_TEXT: { [string]: string } = {
+	Cooldown = "Slow down.",
+	Busy = "You are already fishing.",
+	InvalidRequest = "Invalid cast.",
+	NoCharacter = "Your character is not ready.",
+	OutOfReach = "That spot is out of reach.",
+	NotWater = "Face the water to cast.",
+	ZoneLocked = "Your rod is too weak for that zone.",
+	NoFish = "Nothing bites here.",
+	MissedBite = "The fish got away!",
+	LineSnapped = "The line snapped!",
+	Escaped = "The fish escaped!",
+	Cancelled = "Cast cancelled.",
+}
+
+local function reasonText(reason: any): string
+	if typeof(reason) ~= "string" then
+		return "Something went wrong."
+	end
+	local base = string.match(reason, "^([^:]+)") or reason
+	return REASON_TEXT[base] or base
+end
+
+local function create(className: string, props: { [string]: any }, children: { Instance }?): any
+	local instance = Instance.new(className)
+	for key, value in pairs(props) do
+		instance[key] = value
+	end
+	if children then
+		for _, child in ipairs(children) do
+			child.Parent = instance
+		end
+	end
+	return instance
+end
+
+------------------------------------------------------------------------
+-- UI build
+------------------------------------------------------------------------
+
+local screenGui = create("ScreenGui", {
+	Name = "NgailFishingUI",
+	ResetOnSpawn = false,
+	IgnoreGuiInset = true,
+	ZIndexBehavior = Enum.ZIndexBehavior.Sibling,
+	Parent = playerGui,
+})
+
+-- Toast (top center)
+local toastFrame = create("Frame", {
+	Name = "Toast",
+	AnchorPoint = Vector2.new(0.5, 0),
+	Position = UDim2.new(0.5, 0, 0, 28),
+	Size = UDim2.new(1, -48, 0, 52),
+	BackgroundColor3 = Color3.fromRGB(18, 20, 26),
+	BackgroundTransparency = 0.06,
+	BorderSizePixel = 0,
+	Visible = false,
+	Parent = screenGui,
+}, {
+	create("UICorner", { CornerRadius = UDim.new(0, 12) }),
+	create("UISizeConstraint", { MaxSize = Vector2.new(420, 52) }),
+})
+
+local toastAccent = create("Frame", {
+	Name = "Accent",
+	Size = UDim2.new(0, 6, 1, 0),
+	BackgroundColor3 = GOLD,
+	BorderSizePixel = 0,
+	Parent = toastFrame,
+}, {
+	create("UICorner", { CornerRadius = UDim.new(0, 4) }),
+})
+
+local toastLabel = create("TextLabel", {
+	Name = "Text",
+	BackgroundTransparency = 1,
+	Position = UDim2.new(0, 16, 0, 0),
+	Size = UDim2.new(1, -24, 1, 0),
+	Font = Enum.Font.GothamBold,
+	TextSize = 18,
+	TextColor3 = Color3.fromRGB(245, 245, 245),
+	TextWrapped = true,
+	Text = "",
+	Parent = toastFrame,
+})
+
+-- Cast arc bar (top center)
+local castPanel = create("Frame", {
+	Name = "CastArc",
+	AnchorPoint = Vector2.new(0.5, 0),
+	Position = UDim2.new(0.5, 0, 0, 96),
+	Size = UDim2.new(0, 260, 0, 16),
+	BackgroundColor3 = Color3.fromRGB(20, 22, 28),
+	BackgroundTransparency = 0.15,
+	BorderSizePixel = 0,
+	Visible = false,
+	Parent = screenGui,
+}, {
+	create("UICorner", { CornerRadius = UDim.new(0, 8) }),
+})
+
+local castFill = create("Frame", {
+	Name = "Fill",
+	Size = UDim2.fromScale(0, 1),
+	BackgroundColor3 = Color3.fromRGB(220, 200, 130),
+	BorderSizePixel = 0,
+	Parent = castPanel,
+}, {
+	create("UICorner", { CornerRadius = UDim.new(0, 8) }),
+})
+
+-- Bobber dip indicator
+local bobberPanel = create("Frame", {
+	Name = "BobberPanel",
+	AnchorPoint = Vector2.new(0.5, 0.5),
+	Position = UDim2.new(0.5, 0, 0.36, 0),
+	Size = UDim2.new(0, 220, 0, 110),
+	BackgroundTransparency = 1,
+	Visible = false,
+	Parent = screenGui,
+})
+
+local bobber = create("Frame", {
+	Name = "Bobber",
+	AnchorPoint = Vector2.new(0.5, 0),
+	Position = UDim2.new(0.5, 0, 0, 0),
+	Size = UDim2.new(0, 24, 0, 24),
+	BackgroundColor3 = Color3.fromRGB(235, 235, 235),
+	BorderSizePixel = 0,
+	Parent = bobberPanel,
+}, {
+	create("UICorner", { CornerRadius = UDim.new(1, 0) }),
+})
+
+create("Frame", {
+	Name = "Tip",
+	Size = UDim2.new(0.5, 0, 0, 8),
+	Position = UDim2.new(0.25, 0, 0, -4),
+	BackgroundColor3 = RED,
+	BorderSizePixel = 0,
+	Parent = bobber,
+}, {
+	create("UICorner", { CornerRadius = UDim.new(1, 0) }),
+})
+
+local bobberLabel = create("TextLabel", {
+	Name = "Label",
+	AnchorPoint = Vector2.new(0.5, 0),
+	Position = UDim2.new(0.5, 0, 0, 46),
+	Size = UDim2.new(1, 0, 0, 26),
+	BackgroundTransparency = 1,
+	Font = Enum.Font.GothamBold,
+	TextSize = 18,
+	TextColor3 = TEXT_LIGHT,
+	TextStrokeTransparency = 0.6,
+	Text = "",
+	Parent = bobberPanel,
+})
+
+local biteBar = create("Frame", {
+	Name = "BiteBar",
+	AnchorPoint = Vector2.new(0.5, 0),
+	Position = UDim2.new(0.5, 0, 0, 80),
+	Size = UDim2.new(0, 160, 0, 8),
+	BackgroundColor3 = Color3.fromRGB(20, 22, 28),
+	BorderSizePixel = 0,
+	Visible = false,
+	Parent = bobberPanel,
+}, {
+	create("UICorner", { CornerRadius = UDim.new(1, 0) }),
+})
+
+local biteFill = create("Frame", {
+	Name = "Fill",
+	Size = UDim2.fromScale(1, 1),
+	BackgroundColor3 = RED,
+	BorderSizePixel = 0,
+	Parent = biteBar,
+}, {
+	create("UICorner", { CornerRadius = UDim.new(1, 0) }),
+})
+
+local biteAlert = create("TextLabel", {
+	Name = "Alert",
+	AnchorPoint = Vector2.new(0.5, 1),
+	Position = UDim2.new(0.5, 0, 0, -4),
+	Size = UDim2.new(0, 48, 0, 44),
+	BackgroundTransparency = 1,
+	Font = Enum.Font.GothamBlack,
+	TextSize = 40,
+	TextColor3 = Color3.fromRGB(255, 90, 90),
+	TextStrokeTransparency = 0.4,
+	Text = "!",
+	Visible = false,
+	Parent = bobberPanel,
+})
+
+-- Tension reel bar (bottom left: stays clear of the avatar center and the action button)
+-- Theme A: dark slate panel, aged brass border, muted teal progress, cream-amber needle.
+local reelPanel = create("Frame", {
+	Name = "ReelPanel",
+	AnchorPoint = Vector2.new(0, 1),
+	Position = UDim2.new(0, 16, 1, -24),
+	Size = UDim2.new(1, -190, 0, 74),
+	BackgroundColor3 = NOIR_SLATE,
+	BackgroundTransparency = 0.06,
+	BorderSizePixel = 0,
+	Visible = false,
+	Parent = screenGui,
+}, {
+	create("UICorner", { CornerRadius = UDim.new(0, 6) }),
+	create("UISizeConstraint", { MaxSize = Vector2.new(340, 74) }),
+	create("UIStroke", { Color = BRASS, Thickness = 1.5, Transparency = 0.15 }),
+})
+
+local reelHint = create("TextLabel", {
+	Name = "Hint",
+	BackgroundTransparency = 1,
+	Position = UDim2.new(0, 12, 0, 5),
+	Size = UDim2.new(1, -80, 0, 18),
+	Font = Enum.Font.GothamBold,
+	TextSize = 13,
+	TextColor3 = CREAM_AMBER,
+	TextXAlignment = Enum.TextXAlignment.Left,
+	Text = "HOLD to reel",
+	Parent = reelPanel,
+})
+
+-- Small bar labels so the brass tension bar and the teal progress bar are easy to tell apart.
+create("TextLabel", {
+	Name = "TensionLabel",
+	BackgroundTransparency = 1,
+	AnchorPoint = Vector2.new(1, 0),
+	Position = UDim2.new(1, -12, 0, 7),
+	Size = UDim2.new(0, 64, 0, 14),
+	Font = Enum.Font.GothamBold,
+	TextSize = 10,
+	TextColor3 = BRASS,
+	TextXAlignment = Enum.TextXAlignment.Right,
+	Text = "TENSION",
+	Parent = reelPanel,
+})
+
+local tensionBg = create("Frame", {
+	Name = "TensionBg",
+	Position = UDim2.new(0, 12, 0, 26),
+	Size = UDim2.new(1, -24, 0, 18),
+	BackgroundColor3 = NOIR_BAR_BG,
+	BorderSizePixel = 0,
+	Parent = reelPanel,
+}, {
+	create("UICorner", { CornerRadius = UDim.new(0, 3) }),
+	create("UIStroke", { Color = BRASS, Thickness = 1, Transparency = 0.3 }),
+})
+
+local tensionFill = create("Frame", {
+	Name = "Fill",
+	Size = UDim2.fromScale(0, 1),
+	BackgroundColor3 = BRASS,
+	BorderSizePixel = 0,
+	Parent = tensionBg,
+}, {
+	create("UICorner", { CornerRadius = UDim.new(0, 3) }),
+})
+
+-- Sweet spot band (server sends the exact bounds in FishingState).
+local sweetZone = create("Frame", {
+	Name = "SweetZone",
+	Position = UDim2.fromScale(0.3, 0),
+	Size = UDim2.fromScale(0.4, 1),
+	BackgroundColor3 = TEAL,
+	BackgroundTransparency = 0.45,
+	BorderSizePixel = 0,
+	ZIndex = 1,
+	Parent = tensionBg,
+}, {
+	create("UICorner", { CornerRadius = UDim.new(0, 3) }),
+})
+
+create("Frame", {
+	Name = "DangerZone",
+	Position = UDim2.fromScale(0.7, 0),
+	Size = UDim2.fromScale(0.3, 1),
+	BackgroundColor3 = DANGER_RUST,
+	BackgroundTransparency = 0.5,
+	BorderSizePixel = 0,
+	ZIndex = 2,
+	Parent = tensionBg,
+}, {
+	create("UICorner", { CornerRadius = UDim.new(0, 3) }),
+})
+
+-- Needle marker: crisp cream-amber line at the current tension.
+local tensionNeedle = create("Frame", {
+	Name = "Needle",
+	AnchorPoint = Vector2.new(0.5, 0.5),
+	Position = UDim2.fromScale(0, 0.5),
+	Size = UDim2.new(0, 3, 1, 8),
+	BackgroundColor3 = CREAM_AMBER,
+	BorderSizePixel = 0,
+	ZIndex = 4,
+	Parent = tensionBg,
+}, {
+	create("UICorner", { CornerRadius = UDim.new(1, 0) }),
+	create("UIStroke", { Color = Color3.fromRGB(10, 12, 14), Thickness = 1, Transparency = 0.15 }),
+})
+
+create("TextLabel", {
+	Name = "ProgressLabel",
+	BackgroundTransparency = 1,
+	Position = UDim2.new(0, 12, 0, 46),
+	Size = UDim2.new(0, 90, 0, 12),
+	Font = Enum.Font.GothamBold,
+	TextSize = 10,
+	TextColor3 = TEAL_BRIGHT,
+	TextXAlignment = Enum.TextXAlignment.Left,
+	Text = "PROGRESS",
+	Parent = reelPanel,
+})
+
+local progressBg = create("Frame", {
+	Name = "ProgressBg",
+	Position = UDim2.new(0, 12, 0, 60),
+	Size = UDim2.new(1, -24, 0, 8),
+	BackgroundColor3 = NOIR_BAR_BG,
+	BorderSizePixel = 0,
+	Parent = reelPanel,
+}, {
+	create("UICorner", { CornerRadius = UDim.new(1, 0) }),
+	create("UIStroke", { Color = BRASS, Thickness = 1, Transparency = 0.35 }),
+})
+
+local progressFill = create("Frame", {
+	Name = "Fill",
+	Size = UDim2.fromScale(0, 1),
+	BackgroundColor3 = TEAL_BRIGHT,
+	BorderSizePixel = 0,
+	Parent = progressBg,
+}, {
+	create("UICorner", { CornerRadius = UDim.new(1, 0) }),
+})
+
+-- Action button (bottom right, big for thumbs). Theme A: dark charcoal,
+-- aged brass border, cream-amber text.
+local actionButton = create("TextButton", {
+	Name = "ActionButton",
+	AnchorPoint = Vector2.new(1, 1),
+	Position = UDim2.new(1, -20, 1, -20),
+	Size = UDim2.new(0, 150, 0, 96),
+	BackgroundColor3 = NOIR_CHARCOAL,
+	BorderSizePixel = 0,
+	AutoButtonColor = true,
+	Font = Enum.Font.GothamBlack,
+	TextSize = 24,
+	TextColor3 = CREAM_AMBER,
+	Text = "CAST",
+	Parent = screenGui,
+}, {
+	create("UICorner", { CornerRadius = UDim.new(0, 16) }),
+	create("UIStroke", { Color = BRASS, Thickness = 2, Transparency = 0.1 }),
+})
+
+-- Catch card (center): placeholder fish icon, name, rarity badge, zone name,
+-- weight, base price in RM.
+-- It stays on screen until the player presses the OK button, taps the card,
+-- or presses E (all after a short input guard), so screenshots are easy.
+local catchCard = create("TextButton", {
+	Name = "CatchCard",
+	AnchorPoint = Vector2.new(0.5, 0.5),
+	Position = UDim2.new(0.5, 0, 0.42, 0),
+	Size = UDim2.new(1, -32, 0, 160),
+	BackgroundColor3 = NOIR_SLATE,
+	BackgroundTransparency = 0.04,
+	BorderSizePixel = 0,
+	AutoButtonColor = false,
+	Text = "",
+	Visible = false,
+	Parent = screenGui,
+}, {
+	create("UICorner", { CornerRadius = UDim.new(0, 8) }),
+	create("UISizeConstraint", { MaxSize = Vector2.new(320, 160) }),
+})
+
+local catchCardStroke = create("UIStroke", {
+	Color = BRASS,
+	Thickness = 1.5,
+	Transparency = 0.1,
+	Parent = catchCard,
+})
+
+local cardIcon = create("Frame", {
+	Name = "Icon",
+	Position = UDim2.new(0, 14, 0, 24),
+	Size = UDim2.new(0, 76, 0, 76),
+	BackgroundColor3 = Color3.fromRGB(24, 26, 34),
+	BorderSizePixel = 0,
+	Parent = catchCard,
+}, {
+	create("UICorner", { CornerRadius = UDim.new(0, 12) }),
+})
+
+local cardIconStroke = create("UIStroke", {
+	Color = GOLD,
+	Thickness = 2,
+	Transparency = 0.2,
+	Parent = cardIcon,
+})
+
+local cardTail = create("Frame", {
+	Name = "Tail",
+	AnchorPoint = Vector2.new(0.5, 0.5),
+	Position = UDim2.new(0, 60, 0, 38),
+	Size = UDim2.new(0, 20, 0, 20),
+	Rotation = 45,
+	BackgroundColor3 = Color3.fromRGB(190, 190, 190),
+	BorderSizePixel = 0,
+	Parent = cardIcon,
+}, {
+	create("UICorner", { CornerRadius = UDim.new(0, 4) }),
+})
+
+local cardBody = create("Frame", {
+	Name = "Body",
+	AnchorPoint = Vector2.new(0.5, 0.5),
+	Position = UDim2.new(0, 29, 0, 38),
+	Size = UDim2.new(0, 44, 0, 26),
+	BackgroundColor3 = Color3.fromRGB(190, 190, 190),
+	BorderSizePixel = 0,
+	ZIndex = 2,
+	Parent = cardIcon,
+}, {
+	create("UICorner", { CornerRadius = UDim.new(1, 0) }),
+})
+
+create("Frame", {
+	Name = "Eye",
+	AnchorPoint = Vector2.new(0.5, 0.5),
+	Position = UDim2.new(0, 16, 0, -3),
+	Size = UDim2.new(0, 6, 0, 6),
+	BackgroundColor3 = Color3.fromRGB(20, 22, 28),
+	BorderSizePixel = 0,
+	ZIndex = 3,
+	Parent = cardBody,
+}, {
+	create("UICorner", { CornerRadius = UDim.new(1, 0) }),
+})
+
+local cardName = create("TextLabel", {
+	Name = "Name",
+	BackgroundTransparency = 1,
+	Position = UDim2.new(0, 104, 0, 12),
+	Size = UDim2.new(1, -118, 0, 24),
+	Font = Enum.Font.GothamBlack,
+	TextSize = 19,
+	TextColor3 = TEXT_LIGHT,
+	TextXAlignment = Enum.TextXAlignment.Left,
+	TextTruncate = Enum.TextTruncate.AtEnd,
+	Text = "Fish",
+	Parent = catchCard,
+})
+
+local cardBadge = create("Frame", {
+	Name = "RarityBadge",
+	Position = UDim2.new(0, 104, 0, 39),
+	Size = UDim2.new(0, 70, 0, 20),
+	BackgroundColor3 = Color3.fromRGB(200, 200, 200),
+	BorderSizePixel = 0,
+	Parent = catchCard,
+}, {
+	create("UICorner", { CornerRadius = UDim.new(1, 0) }),
+})
+
+local cardBadgeLabel = create("TextLabel", {
+	Name = "Label",
+	BackgroundTransparency = 1,
+	Size = UDim2.fromScale(1, 1),
+	Font = Enum.Font.GothamBold,
+	TextSize = 12,
+	TextColor3 = Color3.fromRGB(20, 20, 24),
+	Text = "COMMON",
+	Parent = cardBadge,
+})
+
+local cardZone = create("TextLabel", {
+	Name = "Zone",
+	BackgroundTransparency = 1,
+	Position = UDim2.new(0, 104, 0, 61),
+	Size = UDim2.new(1, -118, 0, 14),
+	Font = Enum.Font.Gotham,
+	TextSize = 11,
+	TextColor3 = Color3.fromRGB(150, 156, 162),
+	TextXAlignment = Enum.TextXAlignment.Left,
+	Text = "Kolam Parit",
+	Parent = catchCard,
+})
+
+local cardWeight = create("TextLabel", {
+	Name = "Weight",
+	BackgroundTransparency = 1,
+	Position = UDim2.new(0, 104, 0, 79),
+	Size = UDim2.new(1, -118, 0, 18),
+	Font = Enum.Font.Gotham,
+	TextSize = 14,
+	TextColor3 = Color3.fromRGB(205, 210, 215),
+	TextXAlignment = Enum.TextXAlignment.Left,
+	Text = "Weight  0.00 kg",
+	Parent = catchCard,
+})
+
+local cardPrice = create("TextLabel", {
+	Name = "Price",
+	BackgroundTransparency = 1,
+	Position = UDim2.new(0, 104, 0, 98),
+	Size = UDim2.new(1, -118, 0, 20),
+	Font = Enum.Font.GothamBold,
+	TextSize = 16,
+	TextColor3 = GOLD,
+	TextXAlignment = Enum.TextXAlignment.Left,
+	Text = "Base price  RM 0",
+	Parent = catchCard,
+})
+
+-- OK button (Theme A): dark slate with an aged brass border.
+local cardOkButton = create("TextButton", {
+	Name = "OK",
+	AnchorPoint = Vector2.new(1, 0),
+	Position = UDim2.new(1, -14, 0, 120),
+	Size = UDim2.new(0, 76, 0, 28),
+	BackgroundColor3 = NOIR_CHARCOAL,
+	BorderSizePixel = 0,
+	AutoButtonColor = true,
+	Font = Enum.Font.GothamBold,
+	TextSize = 16,
+	TextColor3 = CREAM_AMBER,
+	Text = "OK",
+	Parent = catchCard,
+}, {
+	create("UICorner", { CornerRadius = UDim.new(0, 4) }),
+	create("UIStroke", { Color = BRASS, Thickness = 1.5, Transparency = 0.1 }),
+})
+
+------------------------------------------------------------------------
+-- Client state
+------------------------------------------------------------------------
+
+local CAST_COOLDOWN = 1.2
+local CATCH_CARD_INPUT_GUARD = 0.35
+
+local status = "Idle" -- Idle | Casting | Waiting | Bite | Reeling
+local currentCastId: number? = nil
+local castPending = false
+local inputHeld = false
+local requireRelease = false
+local castLockUntil = 0
+local lastSentAction: string? = nil
+local isDangerPulsing = false
+local pulseToken = 0
+local bobToken = 0
+local castTween: Tween? = nil
+local bobTween: Tween? = nil
+local toastToken = 0
+local catchCardShownAt = 0
+
+-- Reeling bar interpolation state. Server values are the targets; the
+-- RenderStepped loop lerps the drawn bars toward them.
+local targetTension = 0
+local targetProgress = 0
+local shownTension = 0
+local shownProgress = 0
+local serverDanger = false
+local sweetMin = 30
+local sweetMax = 70
+
+-- World visuals (client-only): rod in the right hand, bobber in the water, line.
+local pendingAimPoint: Vector3? = nil
+local currentAimPoint: Vector3? = nil
+local rodModel: Model? = nil
+local rodTipPart: BasePart? = nil
+local bobberPart: Part? = nil
+local linePart: Part? = nil
+local bobberBasePosition = Vector3.zero
+
+local function removeFishingVisuals()
+	if rodModel then
+		rodModel:Destroy()
+		rodModel = nil
+	end
+	rodTipPart = nil
+	if bobberPart then
+		bobberPart:Destroy()
+		bobberPart = nil
+	end
+	if linePart then
+		linePart:Destroy()
+		linePart = nil
+	end
+end
+
+local function buildRodVisual()
+	local character = player.Character
+	local hand = character and (character:FindFirstChild("RightHand") or character:FindFirstChild("Right Arm"))
+	if not (hand and hand:IsA("BasePart")) then
+		return
+	end
+
+	local old = character:FindFirstChild("NgailFishingRodVisual")
+	if old then
+		old:Destroy()
+	end
+
+	local model = Instance.new("Model")
+	model.Name = "NgailFishingRodVisual"
+
+	local function rodPart(name: string, size: Vector3, color: Color3, material: Enum.Material): Part
+		local part = Instance.new("Part")
+		part.Name = name
+		part.Size = size
+		part.Color = color
+		part.Material = material
+		part.Anchored = false
+		part.CanCollide = false
+		part.CanTouch = false
+		part.CanQuery = false
+		part.Massless = true
+		part.TopSurface = Enum.SurfaceType.Smooth
+		part.BottomSurface = Enum.SurfaceType.Smooth
+		part.Parent = model
+		return part
+	end
+
+	local shaft = rodPart("Shaft", Vector3.new(0.14, 0.14, 3.2), Color3.fromRGB(139, 101, 63), Enum.Material.Wood)
+	local grip = rodPart("Grip", Vector3.new(0.22, 0.22, 0.7), Color3.fromRGB(60, 45, 35), Enum.Material.Wood)
+	local reel = rodPart("Reel", Vector3.new(0.34, 0.34, 0.28), Color3.fromRGB(120, 125, 130), Enum.Material.Metal)
+	local tip = rodPart("Tip", Vector3.new(0.2, 0.2, 0.2), Color3.fromRGB(240, 220, 120), Enum.Material.Neon)
+
+	local rodCFrame = hand.CFrame * CFrame.new(0.2, 0.1, -0.9) * CFrame.Angles(math.rad(-55), 0, 0)
+	shaft.CFrame = rodCFrame
+	grip.CFrame = rodCFrame * CFrame.new(0, 0, 1.2)
+	reel.CFrame = rodCFrame * CFrame.new(0.22, -0.2, 1.05)
+	tip.CFrame = rodCFrame * CFrame.new(0, 0, -1.65)
+
+	for _, part in ipairs({ shaft, grip, reel, tip }) do
+		local weld = Instance.new("WeldConstraint")
+		weld.Part0 = hand
+		weld.Part1 = part
+		weld.Parent = part
+	end
+
+	model.PrimaryPart = shaft
+	model.Parent = character
+	rodModel = model
+	rodTipPart = tip
+end
+
+local function buildFishingVisuals()
+	if not rodModel then
+		buildRodVisual()
+	end
+
+	local aim = currentAimPoint
+	if aim and not bobberPart then
+		local part = Instance.new("Part")
+		part.Name = "NgailFishingBobber"
+		part.Shape = Enum.PartType.Ball
+		part.Size = Vector3.new(0.55, 0.55, 0.55)
+		part.Color = Color3.fromRGB(230, 70, 70)
+		part.Material = Enum.Material.SmoothPlastic
+		part.Anchored = true
+		part.CanCollide = false
+		part.CanTouch = false
+		part.CanQuery = false
+		part.CastShadow = false
+		bobberBasePosition = aim + Vector3.new(0, 0.18, 0)
+		part.CFrame = CFrame.new(bobberBasePosition)
+		part.Parent = Workspace
+		bobberPart = part
+	end
+
+	if not linePart then
+		local line = Instance.new("Part")
+		line.Name = "NgailFishingLine"
+		line.Size = Vector3.new(0.04, 0.04, 1)
+		line.Color = Color3.fromRGB(225, 225, 225)
+		line.Material = Enum.Material.SmoothPlastic
+		line.Anchored = true
+		line.CanCollide = false
+		line.CanTouch = false
+		line.CanQuery = false
+		line.CastShadow = false
+		line.Parent = Workspace
+		linePart = line
+	end
+end
+
+local function showToast(message: string, accent: Color3, duration: number?)
+	toastToken += 1
+	local token = toastToken
+	toastLabel.Text = message
+	toastAccent.BackgroundColor3 = accent
+	toastFrame.Visible = true
+	toastFrame.Position = UDim2.new(0.5, 0, 0, 14)
+	TweenService:Create(
+		toastFrame,
+		TweenInfo.new(0.18, Enum.EasingStyle.Quad, Enum.EasingDirection.Out),
+		{ Position = UDim2.new(0.5, 0, 0, 28) }
+	):Play()
+	task.delay(duration or 2.5, function()
+		if token ~= toastToken then
+			return
+		end
+		toastFrame.Visible = false
+	end)
+end
+
+local function hideCatchCard()
+	catchCard.Visible = false
+end
+
+local function canDismissCatchCard(): boolean
+	return catchCard.Visible and os.clock() - catchCardShownAt >= CATCH_CARD_INPUT_GUARD
+end
+
+local function showCatchCard(fishId: any, rarity: any, weightValue: any, basePrice: number, zoneId: any, zoneName: any)
+	local fish = FishConfig.Get(tostring(fishId))
+	local rarityName = (fish and fish.rarity) or (typeof(rarity) == "string" and rarity) or "Common"
+	local rarityInfo = FishConfig.RARITIES[rarityName]
+	local rarityColor = (rarityInfo and rarityInfo.color) or Color3.fromRGB(200, 200, 200)
+	local fishColor = (fish and fish.color) or Color3.fromRGB(190, 190, 190)
+	local weight = tonumber(weightValue) or 0
+	local zoneKey = tostring(zoneId or (fish and fish.zone) or "")
+	local displayZone = (typeof(zoneName) == "string" and zoneName ~= "" and zoneName)
+		or FishConfig.ZONE_NAMES[zoneKey]
+		or zoneKey
+
+	cardBody.BackgroundColor3 = fishColor
+	cardTail.BackgroundColor3 = fishColor
+	cardIconStroke.Color = rarityColor
+	cardName.Text = (fish and fish.name) or tostring(fishId)
+	cardBadge.BackgroundColor3 = rarityColor
+	cardBadgeLabel.Text = string.upper(rarityName)
+	cardBadge.Size = UDim2.new(0, #rarityName * 9 + 20, 0, 20)
+	cardZone.Text = displayZone
+	cardWeight.Text = string.format("Weight  %.2f kg", weight)
+	cardPrice.Text = string.format("Base price  RM %d", math.floor(basePrice + 0.5))
+
+	catchCardShownAt = os.clock()
+	catchCard.Position = UDim2.new(0.5, 0, 0.40, 0)
+	catchCard.Visible = true
+	TweenService:Create(
+		catchCard,
+		TweenInfo.new(0.18, Enum.EasingStyle.Back, Enum.EasingDirection.Out),
+		{ Position = UDim2.new(0.5, 0, 0.42, 0) }
+	):Play()
+end
+
+cardOkButton.Activated:Connect(function()
+	if canDismissCatchCard() then
+		hideCatchCard()
+	end
+end)
+
+catchCard.Activated:Connect(function()
+	if canDismissCatchCard() then
+		hideCatchCard()
+	end
+end)
+
+local function setStatus(newStatus: string)
+	status = newStatus
+	bobToken += 1
+
+	if bobTween then
+		bobTween:Cancel()
+		bobTween = nil
+	end
+
+	if newStatus ~= "Reeling" then
+		isDangerPulsing = false
+		pulseToken += 1
+		tensionFill.BackgroundColor3 = BRASS
+		reelPanel.Visible = false
+	end
+
+	if newStatus ~= "Waiting" and newStatus ~= "Bite" then
+		bobberPanel.Visible = false
+		bobber.Position = UDim2.new(0.5, 0, 0, 0)
+		bobber.BackgroundColor3 = Color3.fromRGB(235, 235, 235)
+		biteBar.Visible = false
+		biteAlert.Visible = false
+	end
+
+	if newStatus ~= "Casting" then
+		castPanel.Visible = false
+		if castTween then
+			castTween:Cancel()
+			castTween = nil
+		end
+	end
+
+	actionButton.TextColor3 = CREAM_AMBER
+	if newStatus == "Idle" then
+		removeFishingVisuals()
+		actionButton.Text = "CAST"
+		actionButton.TextSize = 24
+		actionButton.BackgroundColor3 = NOIR_CHARCOAL
+	elseif newStatus == "Casting" then
+		hideCatchCard()
+		actionButton.Text = "..."
+		actionButton.TextSize = 24
+		actionButton.BackgroundColor3 = NOIR_SLATE
+	elseif newStatus == "Waiting" then
+		actionButton.Text = "..."
+		actionButton.TextSize = 24
+		actionButton.BackgroundColor3 = NOIR_SLATE
+	elseif newStatus == "Bite" then
+		actionButton.Text = "HOOK!"
+		actionButton.TextSize = 24
+		actionButton.BackgroundColor3 = RED
+	elseif newStatus == "Reeling" then
+		actionButton.Text = "HOLD TO REEL"
+		actionButton.TextSize = 20
+		actionButton.BackgroundColor3 = NOIR_CHARCOAL
+		reelPanel.Visible = true
+	end
+end
+
+local function playCastArc()
+	castPanel.Visible = true
+	castFill.Size = UDim2.fromScale(0, 1)
+	if castTween then
+		castTween:Cancel()
+	end
+	castTween = TweenService:Create(
+		castFill,
+		TweenInfo.new(0.65, Enum.EasingStyle.Quad, Enum.EasingDirection.Out),
+		{ Size = UDim2.fromScale(1, 1) }
+	)
+	castTween:Play()
+end
+
+local function startBobbing()
+	bobberPanel.Visible = true
+	bobber.Position = UDim2.new(0.5, 0, 0, 0)
+	bobber.BackgroundColor3 = Color3.fromRGB(235, 235, 235)
+	bobberLabel.Text = "Waiting for a bite..."
+	bobberLabel.TextColor3 = Color3.fromRGB(220, 220, 220)
+	bobberLabel.TextSize = 18
+	biteBar.Visible = false
+	biteAlert.Visible = false
+
+	local token = bobToken
+	task.spawn(function()
+		while token == bobToken and status == "Waiting" do
+			bobTween = TweenService:Create(
+				bobber,
+				TweenInfo.new(0.16, Enum.EasingStyle.Quad, Enum.EasingDirection.Out),
+				{ Position = UDim2.new(0.5, 0, 0, 10) }
+			)
+			bobTween:Play()
+			task.wait(0.16)
+			if token ~= bobToken or status ~= "Waiting" then
+				break
+			end
+			bobTween = TweenService:Create(
+				bobber,
+				TweenInfo.new(0.22, Enum.EasingStyle.Quad, Enum.EasingDirection.InOut),
+				{ Position = UDim2.new(0.5, 0, 0, 0) }
+			)
+			bobTween:Play()
+			task.wait(math.random(4, 9) * 0.1)
+		end
+	end)
+end
+
+local function showBite(windowSeconds: number)
+	bobberPanel.Visible = true
+	bobberLabel.Text = "BITE!"
+	bobberLabel.TextColor3 = Color3.fromRGB(255, 90, 90)
+	bobberLabel.TextSize = 22
+	bobber.BackgroundColor3 = RED
+	bobber.Position = UDim2.new(0.5, 0, 0, 18)
+	biteAlert.Visible = true
+	biteBar.Visible = true
+	biteFill.Size = UDim2.fromScale(1, 1)
+	TweenService:Create(
+		biteFill,
+		TweenInfo.new(math.max(windowSeconds, 0.2), Enum.EasingStyle.Linear),
+		{ Size = UDim2.fromScale(0, 1) }
+	):Play()
+end
+
+local function updateReelHint()
+	if serverDanger or shownTension > sweetMax then
+		reelHint.Text = "TOO HIGH - release!"
+		reelHint.TextColor3 = Color3.fromRGB(255, 110, 110)
+	elseif shownTension < sweetMin then
+		reelHint.Text = "HOLD to reel"
+		reelHint.TextColor3 = TEXT_LIGHT
+	else
+		reelHint.Text = "SWEET SPOT"
+		reelHint.TextColor3 = Color3.fromRGB(150, 235, 170)
+	end
+end
+
+-- Stores the latest server values as targets. The RenderStepped loop draws them.
+local function updateReelBar(
+	tension: number,
+	progress: number,
+	danger: boolean,
+	newSweetMin: number?,
+	newSweetMax: number?,
+	snap: boolean
+)
+	reelPanel.Visible = true
+
+	if typeof(newSweetMin) == "number" and typeof(newSweetMax) == "number" then
+		sweetMin = math.clamp(newSweetMin, 0, 100)
+		sweetMax = math.clamp(newSweetMax, 0, 100)
+		local minScale = math.clamp(sweetMin / 100, 0, 1)
+		local maxScale = math.clamp(sweetMax / 100, 0, 1)
+		sweetZone.Position = UDim2.fromScale(minScale, 0)
+		sweetZone.Size = UDim2.fromScale(math.max(maxScale - minScale, 0.02), 1)
+	end
+
+	targetTension = math.clamp(tension, 0, 100)
+	targetProgress = math.clamp(progress, 0, 100)
+	if snap then
+		shownTension = targetTension
+		shownProgress = targetProgress
+		tensionFill.Size = UDim2.fromScale(shownTension / 100, 1)
+		progressFill.Size = UDim2.fromScale(shownProgress / 100, 1)
+		tensionNeedle.Position = UDim2.fromScale(math.clamp(shownTension / 100, 0, 1), 0.5)
+	end
+	serverDanger = danger
+
+	if danger and not isDangerPulsing then
+		isDangerPulsing = true
+		pulseToken += 1
+		local token = pulseToken
+		task.spawn(function()
+			local bright = true
+			while token == pulseToken and status == "Reeling" do
+				tensionFill.BackgroundColor3 = bright and RED or Color3.fromRGB(255, 160, 160)
+				bright = not bright
+				task.wait(0.12)
+			end
+			tensionFill.BackgroundColor3 = BRASS
+		end)
+	elseif not danger and isDangerPulsing then
+		isDangerPulsing = false
+		pulseToken += 1
+		tensionFill.BackgroundColor3 = BRASS
+	end
+
+	updateReelHint()
+end
+
+-- Smooth bars and world visuals every frame.
+RunService.RenderStepped:Connect(function(dt: number)
+	if status == "Reeling" then
+		local alpha = 1 - math.exp(-math.max(dt, 0) * 16)
+		shownTension += (targetTension - shownTension) * alpha
+		shownProgress += (targetProgress - shownProgress) * alpha
+		tensionFill.Size = UDim2.fromScale(math.clamp(shownTension / 100, 0, 1), 1)
+		progressFill.Size = UDim2.fromScale(math.clamp(shownProgress / 100, 0, 1), 1)
+		tensionNeedle.Position = UDim2.fromScale(math.clamp(shownTension / 100, 0, 1), 0.5)
+		updateReelHint()
+	end
+
+	if bobberPart and bobberPart.Parent then
+		local t = os.clock()
+		local offsetY = 0
+		if status == "Waiting" then
+			offsetY = math.sin(t * 2.2) * 0.05
+		elseif status == "Bite" then
+			offsetY = -0.22 + math.sin(t * 16) * 0.06
+		elseif status == "Reeling" then
+			offsetY = math.sin(t * 9) * 0.08
+		end
+		bobberPart.CFrame = CFrame.new(bobberBasePosition + Vector3.new(0, offsetY, 0))
+	end
+
+	if linePart and linePart.Parent and rodTipPart and bobberPart then
+		local tipPos = rodTipPart.Position
+		local bobPos = bobberPart.Position
+		local dist = (bobPos - tipPos).Magnitude
+		if dist > 0.05 then
+			linePart.Size = Vector3.new(0.04, 0.04, dist)
+			linePart.CFrame = CFrame.lookAt((tipPos + bobPos) * 0.5, bobPos)
+		end
+	end
+end)
+
+------------------------------------------------------------------------
+-- Aiming and input
+------------------------------------------------------------------------
+
+local function sendAction(action: string)
+	if not currentCastId then
+		return
+	end
+	if lastSentAction == action then
+		return
+	end
+	lastSentAction = action
+	ReelInput:FireServer({ castId = currentCastId, action = action })
+end
+
+local function getRodReach(): number
+	local attr = player:GetAttribute("DevRodTier")
+	local tier = 1
+	if typeof(attr) == "number" then
+		tier = math.clamp(math.floor(attr), 1, GearConfig.MAX_ROD_TIER)
+	end
+	local rod = GearConfig.GetRod(tier)
+	local reach = (rod and rod.reachStuds) or 22
+	return math.max(reach - 1, 4)
+end
+
+-- Finds an aim point on a part tagged "FishingZone".
+-- Try 1: ray from the character chest in the facing direction, angled down.
+-- Try 2: ray from the camera center (within rod reach of the character).
+local function findAimPoint(): (Vector3?, string?)
+	local character = player.Character
+	local root = character and character:FindFirstChild("HumanoidRootPart")
+	if not (root and root:IsA("BasePart")) then
+		return nil, nil
+	end
+
+	local zoneParts = CollectionService:GetTagged("FishingZone")
+	if #zoneParts == 0 then
+		return nil, nil
+	end
+
+	local params = RaycastParams.new()
+	params.FilterType = Enum.RaycastFilterType.Include
+	params.FilterDescendantsInstances = zoneParts
+	params.RespectCanCollide = false
+
+	local reach = getRodReach()
+
+	local look = root.CFrame.LookVector
+	local flat = Vector3.new(look.X, 0, look.Z)
+	if flat.Magnitude < 0.01 then
+		flat = Vector3.new(0, 0, -1)
+	end
+	flat = flat.Unit
+
+	local origin1 = root.Position + Vector3.new(0, 1.5, 0)
+	local direction1 = (flat + Vector3.new(0, -0.4, 0)).Unit * reach
+	local hit1 = Workspace:Raycast(origin1, direction1, params)
+	if hit1 and hit1.Instance:IsA("BasePart") then
+		local zoneId = hit1.Instance:GetAttribute("ZoneId")
+		return hit1.Position, (typeof(zoneId) == "string" and zoneId or nil)
+	end
+
+	local camera = Workspace.CurrentCamera
+	if camera then
+		local hit2 = Workspace:Raycast(camera.CFrame.Position, camera.CFrame.LookVector * (reach + 40), params)
+		if hit2 and hit2.Instance:IsA("BasePart") then
+			local distance = (hit2.Position - root.Position).Magnitude
+			if distance <= reach then
+				local zoneId = hit2.Instance:GetAttribute("ZoneId")
+				return hit2.Position, (typeof(zoneId) == "string" and zoneId or nil)
+			end
+		end
+	end
+
+	return nil, nil
+end
+
+local function tryCast()
+	if status ~= "Idle" or castPending then
+		return
+	end
+	if requireRelease or os.clock() < castLockUntil then
+		return
+	end
+	local aimPoint, zoneId = findAimPoint()
+	if not aimPoint then
+		showToast("Face the water to cast.", RED, 1.8)
+		return
+	end
+	castPending = true
+	lastSentAction = nil
+	pendingAimPoint = aimPoint
+	CastRequest:FireServer({ zoneId = zoneId or "", aimPoint = aimPoint })
+end
+
+local function onPressDown()
+	if requireRelease then
+		return
+	end
+	inputHeld = true
+	if status == "Idle" then
+		tryCast()
+	elseif status == "Bite" then
+		sendAction("hook")
+	elseif status == "Reeling" then
+		sendAction("hold")
+	end
+end
+
+local function onPressUp()
+	inputHeld = false
+	requireRelease = false
+	if status == "Reeling" then
+		sendAction("release")
+	end
+end
+
+actionButton.MouseButton1Down:Connect(onPressDown)
+actionButton.MouseButton1Up:Connect(onPressUp)
+
+-- Returns true if the mouse is over any UI button (so the click is not also
+-- treated as a fishing press).
+local function isHoveringGuiButton(): boolean
+	local location = UserInputService:GetMouseLocation()
+	for _, guiObject in ipairs(playerGui:GetGuiObjectsAtPosition(location.X, location.Y)) do
+		if guiObject:IsA("GuiButton") then
+			return true
+		end
+	end
+	return false
+end
+
+UserInputService.InputBegan:Connect(function(input: InputObject, gameProcessed: boolean)
+	-- gameProcessed is true while typing in chat or pressing an active UI button.
+	if gameProcessed then
+		return
+	end
+	if input.UserInputType == Enum.UserInputType.MouseButton1 then
+		if isHoveringGuiButton() then
+			return
+		end
+		onPressDown()
+	elseif input.KeyCode == Enum.KeyCode.E then
+		if catchCard.Visible then
+			if canDismissCatchCard() then
+				hideCatchCard()
+			end
+			return
+		end
+		onPressDown()
+	end
+end)
+
+UserInputService.InputEnded:Connect(function(input: InputObject, _gameProcessed: boolean)
+	if input.UserInputType == Enum.UserInputType.MouseButton1 or input.KeyCode == Enum.KeyCode.E then
+		onPressUp()
+	end
+end)
+
+------------------------------------------------------------------------
+-- Server events
+------------------------------------------------------------------------
+
+CastResult.OnClientEvent:Connect(function(payload: any)
+	if typeof(payload) ~= "table" then
+		return
+	end
+	castPending = false
+	if payload.ok then
+		currentCastId = payload.castId
+		currentAimPoint = pendingAimPoint
+		pendingAimPoint = nil
+		lastSentAction = nil
+	else
+		currentCastId = nil
+		pendingAimPoint = nil
+		setStatus("Idle")
+		showToast(reasonText(payload.reason), RED, 1.8)
+	end
+end)
+
+FishingState.OnClientEvent:Connect(function(payload: any)
+	if typeof(payload) ~= "table" then
+		return
+	end
+	if payload.castId ~= currentCastId then
+		return
+	end
+
+	local state = payload.state
+	if state == "Casting" then
+		lastSentAction = nil
+		setStatus("Casting")
+		playCastArc()
+		buildFishingVisuals()
+	elseif state == "Waiting" then
+		setStatus("Waiting")
+		startBobbing()
+	elseif state == "Bite" then
+		lastSentAction = nil
+		setStatus("Bite")
+		showBite(payload.biteWindowSeconds or 1.0)
+	elseif state == "Reeling" then
+		local wasReeling = status == "Reeling"
+		if not wasReeling then
+			setStatus("Reeling")
+		end
+		updateReelBar(
+			payload.tension or 0,
+			payload.progress or 0,
+			payload.danger == true,
+			payload.sweetMin,
+			payload.sweetMax,
+			not wasReeling
+		)
+		if not wasReeling and inputHeld then
+			sendAction("hold")
+		end
+	end
+end)
+
+ReelResult.OnClientEvent:Connect(function(payload: any)
+	if typeof(payload) ~= "table" then
+		return
+	end
+	if payload.castId ~= currentCastId then
+		return
+	end
+
+	if payload.ok then
+		local fish = FishConfig.Get(payload.fishId)
+		local basePrice = payload.value or (fish and fish.value) or 0
+		showCatchCard(payload.fishId, payload.rarity, payload.weight, basePrice, payload.zoneId, payload.zoneName)
+	else
+		hideCatchCard()
+		showToast(reasonText(payload.reason), RED, 2.2)
+	end
+
+	-- The player must release the cast/reel input before a new cast, and the
+	-- next cast waits for the short post-catch/escape cooldown.
+	local wasHolding = inputHeld
+	currentCastId = nil
+	currentAimPoint = nil
+	lastSentAction = nil
+	inputHeld = false
+	requireRelease = wasHolding
+	castLockUntil = os.clock() + CAST_COOLDOWN
+	setStatus("Idle")
+	actionButton.Text = "WAIT"
+	actionButton.TextSize = 20
+	actionButton.BackgroundColor3 = NOIR_SLATE
+	actionButton.TextColor3 = Color3.fromRGB(170, 170, 160)
+	task.delay(CAST_COOLDOWN, function()
+		if status == "Idle" then
+			actionButton.Text = "CAST"
+			actionButton.TextSize = 24
+			actionButton.BackgroundColor3 = NOIR_CHARCOAL
+			actionButton.TextColor3 = CREAM_AMBER
+		end
+	end)
+end)

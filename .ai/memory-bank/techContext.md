@@ -12,27 +12,33 @@
 ```
 .ai/memory-bank/        Memory Bank docs
 default.project.json    Rojo project file
-src/shared/             Shared modules (Network, FishConfig, GearConfig)
-src/server/             Server scripts/modules (empty, Phase 1+)
-src/client/             Client scripts/modules (empty, Phase 1+)
+src/shared/             Network.luau, FishConfig.luau, GearConfig.luau
+src/server/             Bootstrap.server.luau, FishingManager.server.luau
+src/client/             FishingUI.client.luau
 ```
+With Rojo, `Bootstrap.server.luau` and `FishingManager.server.luau` become Scripts in `ServerScriptService.Server`; `FishingUI.client.luau` becomes a LocalScript in `StarterPlayerScripts.Client`.
 
 ## Constraints
-- Roblox limits: RemoteEvent payloads should stay small; `DataChanged` sends a snapshot of `PlayerData` (small by design).
+- Roblox limits: RemoteEvent payloads should stay small; `FishingState` is sent at 10 Hz only while reeling.
 - DataStore size/value limits apply; `PlayerData` must stay compact and JSON-safe (no Color3/Vector3 in saved data; `Cooler` entries are plain numbers/strings).
 - Mobile-first controls and UI.
 - Static map parts must be `Anchored = true`.
 
 ## Dependencies
-- Rojo CLI (not yet confirmed installed locally).
+- Rojo CLI — **not installed** on this machine (checked: no `rojo`, no `luau`, no `luau-lsp`). Scripts must be synced with Rojo or copied into Studio to test.
 - No external packages; everything is standard Roblox APIs + Luau.
 
 ## Tool patterns
-- Roblox Studio MCP is connected (device `PJNBIrfanSyafie`, current place "Place1", Edit mode). Use it to inspect or edit the place.
+- Roblox Studio MCP is connected (device `PJNBIrfanSyafie`, current place "Place1", Edit mode). Use `execute_luau` with `datamodel_type: "Edit"` to build greybox content.
 - Read all Memory Bank files at the start of each task.
 - Keep fish/gear numbers inside config modules only; do not hardcode stats in services or UI.
-- Placeholder files: `src/server/.gitkeep` and `src/client/.gitkeep` keep the Rojo paths valid until real scripts exist.
+- Server-only test hook for rod tiers during Play: `game.Players["Name"]:SetAttribute("DevRodTier", 2)` in the Server command bar.
 
-## Notes
-- `Network.Init()` is a helper for the server; it creates `ReplicatedStorage.Remotes` and instances from `Network.Remotes`. It is not called anywhere yet.
-- Workspace currently holds only default objects (Camera, Baseplate, Terrain, SpawnLocation).
+## Studio state (Phase 1)
+- `Workspace.Map` greybox built with MCP `execute_luau`:
+  - `DockPond` model: `DockPond_Water` (44x1x24, tagged `FishingZone`, `ZoneId=DockPond`), `Dock` (Deck + Post1-4).
+  - `DeepCreek` model: `DeepCreek_Water` (44x1x24, tagged `FishingZone`, `ZoneId=DeepCreek`), `CreekDock` (Deck + Post1-2), `Path`.
+- **Zone rename done in Studio:** `DockPond_Water` has `ZoneId = "KolamParit"` and `DeepCreek_Water` has `ZoneId = "SungaiDalam"` (set and verified via MCP `execute_luau`, both still tagged `FishingZone`). Part/model names are still `DockPond` / `DeepCreek`; renaming them is optional.
+- `Workspace.SpawnLocation`: 6x1x6 at (0, 3.1, -9) on the pond dock.
+- All parts anchored (verified: 0 unanchored parts).
+- Scripts are not in Studio yet (no Rojo sync). Place is saved to cloud (placeId 105013754535017).
