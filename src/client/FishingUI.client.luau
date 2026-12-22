@@ -47,6 +47,7 @@ local NOIR_SLATE = Color3.fromRGB(20, 24, 28)
 local NOIR_CHARCOAL = Color3.fromRGB(30, 35, 40)
 local NOIR_BAR_BG = Color3.fromRGB(13, 16, 19)
 local BRASS = Color3.fromRGB(176, 140, 78)
+local BRASS_BRIGHT = Color3.fromRGB(212, 174, 104)
 local TEAL = Color3.fromRGB(62, 128, 126)
 local TEAL_BRIGHT = Color3.fromRGB(92, 168, 158)
 local CREAM_AMBER = Color3.fromRGB(255, 226, 166)
@@ -412,7 +413,7 @@ local actionButton = create("TextButton", {
 	Parent = screenGui,
 }, {
 	create("UICorner", { CornerRadius = UDim.new(0, 16) }),
-	create("UIStroke", { Color = BRASS, Thickness = 2, Transparency = 0.1 }),
+	create("UIStroke", { Color = BRASS_BRIGHT, Thickness = 2.5, Transparency = 0 }),
 })
 
 -- Catch card (center): placeholder fish icon, name, rarity badge, zone name,
@@ -503,7 +504,7 @@ create("Frame", {
 local cardName = create("TextLabel", {
 	Name = "Name",
 	BackgroundTransparency = 1,
-	Position = UDim2.new(0, 104, 0, 12),
+	Position = UDim2.new(0, 104, 0, 8),
 	Size = UDim2.new(1, -118, 0, 24),
 	Font = Enum.Font.GothamBlack,
 	TextSize = 19,
@@ -516,7 +517,7 @@ local cardName = create("TextLabel", {
 
 local cardBadge = create("Frame", {
 	Name = "RarityBadge",
-	Position = UDim2.new(0, 104, 0, 39),
+	Position = UDim2.new(0, 104, 0, 34),
 	Size = UDim2.new(0, 70, 0, 20),
 	BackgroundColor3 = Color3.fromRGB(200, 200, 200),
 	BorderSizePixel = 0,
@@ -530,17 +531,40 @@ local cardBadgeLabel = create("TextLabel", {
 	BackgroundTransparency = 1,
 	Size = UDim2.fromScale(1, 1),
 	Font = Enum.Font.GothamBold,
-	TextSize = 12,
+	TextSize = 11,
 	TextColor3 = Color3.fromRGB(20, 20, 24),
 	Text = "COMMON",
 	Parent = cardBadge,
 })
 
+local cardSizeBadge = create("Frame", {
+	Name = "SizeBadge",
+	Position = UDim2.new(0, 152, 0, 34),
+	Size = UDim2.new(0, 36, 0, 20),
+	BackgroundColor3 = NOIR_CHARCOAL,
+	BorderSizePixel = 0,
+	Parent = catchCard,
+}, {
+	create("UICorner", { CornerRadius = UDim.new(0, 4) }),
+	create("UIStroke", { Color = BRASS, Thickness = 1, Transparency = 0.15 }),
+})
+
+local cardSizeLabel = create("TextLabel", {
+	Name = "Label",
+	BackgroundTransparency = 1,
+	Size = UDim2.fromScale(1, 1),
+	Font = Enum.Font.GothamBold,
+	TextSize = 11,
+	TextColor3 = CREAM_AMBER,
+	Text = "1x1",
+	Parent = cardSizeBadge,
+})
+
 local cardZone = create("TextLabel", {
 	Name = "Zone",
 	BackgroundTransparency = 1,
-	Position = UDim2.new(0, 104, 0, 61),
-	Size = UDim2.new(1, -118, 0, 14),
+	Position = UDim2.new(0, 104, 0, 57),
+	Size = UDim2.new(1, -118, 0, 13),
 	Font = Enum.Font.Gotham,
 	TextSize = 11,
 	TextColor3 = Color3.fromRGB(150, 156, 162),
@@ -552,10 +576,10 @@ local cardZone = create("TextLabel", {
 local cardWeight = create("TextLabel", {
 	Name = "Weight",
 	BackgroundTransparency = 1,
-	Position = UDim2.new(0, 104, 0, 79),
-	Size = UDim2.new(1, -118, 0, 18),
+	Position = UDim2.new(0, 104, 0, 71),
+	Size = UDim2.new(1, -118, 0, 16),
 	Font = Enum.Font.Gotham,
-	TextSize = 14,
+	TextSize = 13,
 	TextColor3 = Color3.fromRGB(205, 210, 215),
 	TextXAlignment = Enum.TextXAlignment.Left,
 	Text = "Weight  0.00 kg",
@@ -565,13 +589,27 @@ local cardWeight = create("TextLabel", {
 local cardPrice = create("TextLabel", {
 	Name = "Price",
 	BackgroundTransparency = 1,
-	Position = UDim2.new(0, 104, 0, 98),
-	Size = UDim2.new(1, -118, 0, 20),
+	Position = UDim2.new(0, 104, 0, 88),
+	Size = UDim2.new(1, -118, 0, 18),
 	Font = Enum.Font.GothamBold,
-	TextSize = 16,
+	TextSize = 15,
 	TextColor3 = GOLD,
 	TextXAlignment = Enum.TextXAlignment.Left,
 	Text = "Base price  RM 0",
+	Parent = catchCard,
+})
+
+local cardStored = create("TextLabel", {
+	Name = "Stored",
+	BackgroundTransparency = 1,
+	Position = UDim2.new(0, 104, 0, 107),
+	Size = UDim2.new(1, -118, 0, 14),
+	Font = Enum.Font.GothamBold,
+	TextSize = 11,
+	TextColor3 = TEAL_BRIGHT,
+	TextXAlignment = Enum.TextXAlignment.Left,
+	TextTruncate = Enum.TextTruncate.AtEnd,
+	Text = "",
 	Parent = catchCard,
 })
 
@@ -579,8 +617,8 @@ local cardPrice = create("TextLabel", {
 local cardOkButton = create("TextButton", {
 	Name = "OK",
 	AnchorPoint = Vector2.new(1, 0),
-	Position = UDim2.new(1, -14, 0, 120),
-	Size = UDim2.new(0, 76, 0, 28),
+	Position = UDim2.new(1, -14, 0, 123),
+	Size = UDim2.new(0, 76, 0, 27),
 	BackgroundColor3 = NOIR_CHARCOAL,
 	BorderSizePixel = 0,
 	AutoButtonColor = true,
@@ -775,7 +813,17 @@ local function canDismissCatchCard(): boolean
 	return catchCard.Visible and os.clock() - catchCardShownAt >= CATCH_CARD_INPUT_GUARD
 end
 
-local function showCatchCard(fishId: any, rarity: any, weightValue: any, basePrice: number, zoneId: any, zoneName: any)
+local function showCatchCard(
+	fishId: any,
+	rarity: any,
+	weightValue: any,
+	basePrice: number,
+	zoneId: any,
+	zoneName: any,
+	stored: any,
+	coolerUsed: any,
+	coolerMax: any
+)
 	local fish = FishConfig.Get(tostring(fishId))
 	local rarityName = (fish and fish.rarity) or (typeof(rarity) == "string" and rarity) or "Common"
 	local rarityInfo = FishConfig.RARITIES[rarityName]
@@ -793,10 +841,21 @@ local function showCatchCard(fishId: any, rarity: any, weightValue: any, basePri
 	cardName.Text = (fish and fish.name) or tostring(fishId)
 	cardBadge.BackgroundColor3 = rarityColor
 	cardBadgeLabel.Text = string.upper(rarityName)
-	cardBadge.Size = UDim2.new(0, #rarityName * 9 + 20, 0, 20)
+	local badgeWidth = #rarityName * 9 + 20
+	cardBadge.Size = UDim2.new(0, badgeWidth, 0, 20)
+	cardSizeBadge.Position = UDim2.new(0, 104 + badgeWidth + 6, 0, 34)
+	cardSizeLabel.Text = string.format("%dx%d", (fish and fish.width) or 1, (fish and fish.height) or 1)
 	cardZone.Text = displayZone
 	cardWeight.Text = string.format("Weight  %.2f kg", weight)
 	cardPrice.Text = string.format("Base price  RM %d", math.floor(basePrice + 0.5))
+
+	if stored == true then
+		cardStored.Text = string.format("Stored in Cooler (%d/%d)", math.floor(tonumber(coolerUsed) or 0), math.floor(tonumber(coolerMax) or 0))
+		cardStored.TextColor3 = TEAL_BRIGHT
+	else
+		cardStored.Text = "Cooler Full — Released!"
+		cardStored.TextColor3 = Color3.fromRGB(230, 120, 110)
+	end
 
 	catchCardShownAt = os.clock()
 	catchCard.Position = UDim2.new(0.5, 0, 0.40, 0)
@@ -1146,6 +1205,9 @@ local function onPressDown()
 	if requireRelease then
 		return
 	end
+	if playerGui:GetAttribute("CoolerOpen") == true then
+		return
+	end
 	inputHeld = true
 	if status == "Idle" then
 		tryCast()
@@ -1279,7 +1341,17 @@ ReelResult.OnClientEvent:Connect(function(payload: any)
 	if payload.ok then
 		local fish = FishConfig.Get(payload.fishId)
 		local basePrice = payload.value or (fish and fish.value) or 0
-		showCatchCard(payload.fishId, payload.rarity, payload.weight, basePrice, payload.zoneId, payload.zoneName)
+		showCatchCard(
+			payload.fishId,
+			payload.rarity,
+			payload.weight,
+			basePrice,
+			payload.zoneId,
+			payload.zoneName,
+			payload.stored,
+			payload.coolerUsed,
+			payload.coolerMax
+		)
 	else
 		hideCatchCard()
 		showToast(reasonText(payload.reason), RED, 2.2)
