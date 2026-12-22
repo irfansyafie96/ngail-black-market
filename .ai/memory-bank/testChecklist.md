@@ -78,9 +78,9 @@ Use after every feature change. Test in Studio (Play Solo or local multiplayer).
 - [ ] Catch Card has `STORE` and `RELEASE` buttons instead of `OK`.
 - [ ] Cooler grid is 6x4 for the starter box and shows occupied fish in fish colors.
 - [ ] Tapping a fish selects it (cream-amber stroke); tapping it again cancels.
-- [ ] With a fish selected, empty cells show muted teal when the fish fits and rust red when it does not or overlaps.
+- [ ] With a fish selected, empty cells stay neutral dark slate; a translucent ghost footprint preview appears over the hovered (PC) or pressed (mobile) cell, muted teal when it fits and rust red when it does not or overlaps.
 - [ ] Tapping a teal cell moves the fish there; tapping a rust cell does nothing and the server snapshot keeps the fish where it was.
-- [ ] `ROTATE` button and R key rotate the held fish 90 degrees and the size label updates (e.g. 1x2 -> 2x1).
+- [ ] `ROTATE` button and R key rotate the held fish 90 degrees; the silhouette rotates (Rotation 90/0) and dimensions swap (1x2 <-> 2x1) immediately in the pending slot, inspector, and ghost preview.
 - [ ] Inspector shows name, rarity badge, `Weight  X.XX kg`, `Size  WxH`, `Base price  RM X`, and a working 44px `DISCARD` button.
 - [ ] Discarding removes the fish and updates `used/max`.
 - [ ] Catch Card shows a grid size badge (e.g. `1x2`) and `Stored in Cooler (used/max)` in teal, or `Cooler Full — Released!` in light rust when the cooler is full.
@@ -88,7 +88,7 @@ Use after every feature change. Test in Studio (Play Solo or local multiplayer).
 - [ ] `STORE` opens the cooler with the pending fish pre-selected; tapping a valid cell places it and clears pending.
 - [ ] `RELEASE` discards the pending catch without placing it.
 - [ ] A pending slot is visible in the cooler while a fish waits, with readable name, weight, and size.
-- [ ] Placed tiles show a fish silhouette, short name, weight, and a rarity-colored border.
+- [ ] Placed tiles render as one continuous spanning tile (width x height) with a centered fish silhouette, short name, weight, and a single rarity-colored border.
 - [ ] `PlacePendingFish` with out-of-bounds or overlapping cells is rejected and pending remains.
 - [ ] `ReleasePendingFish` with no pending catch is rejected.
 - [ ] `MoveFish` with out-of-bounds, fractional, NaN, or wrong-type fields is rejected and the client snaps back.
@@ -96,7 +96,8 @@ Use after every feature change. Test in Studio (Play Solo or local multiplayer).
 - [ ] Selecting a fish then placing it on its own current cells is allowed.
 - [ ] Grid size follows equipped box tier (6x4, 7x5, 8x6).
 - [ ] Opening the cooler blocks casting (`CoolerOpen` attribute).
-- [ ] Mobile layout: cells and buttons stay at least 44 px and the inspector fits on a small phone screen.
+- [ ] Mobile layout: cells and buttons stay at least 44 px and the inspector fits on a small phone screen; the whole Cooler modal fits on short viewports via the responsive UIScale.
+- [ ] COOLER HUD button is compact with a crate icon and `used/max` counter; CAST button does not clip at the bottom edge.
 
 ## Phase 3 — Economy & Black Market
 - [ ] Sell removes fish and adds the correct Cash (rounding correct).

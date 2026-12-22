@@ -3,6 +3,12 @@
 ## Current milestone
 **Phase 2 — Cooler Grid Inventory** (implemented, needs in-Studio Play test). Phase 1 still also needs Play test.
 
+## Recent changes (Phase 2 cooler UI refinement: calm grid + ghost preview)
+- **Calm grid:** empty cooler cells stay neutral dark slate. A translucent ghost footprint preview (muted teal if it fits, rust red if blocked) is shown only over the hovered (PC) or pressed (mobile) cell.
+- **Spanning tiles:** each placed fish renders as one continuous tile spanning its `width x height` cells (accounting for `rotated`), with centered silhouette, `shortName`, weight, and a single rarity-colored border.
+- **Rotation UX:** `ROTATE (R)` rotates the silhouette (`Rotation = 90`/`0`) and swaps dimensions immediately in the pending slot, inspector, and ghost preview.
+- **Responsive modal:** panel uses a viewport-based `UIScale`; tighter padding/cells; the whole modal fits on shorter viewports. `COOLER` HUD button is compact with a crate icon + `used/max`. `CAST` button nudged up/inward.
+
 ## Recent changes (Phase 2 refinement: manual pending placement)
 - **Manual placement:** catches are no longer auto-placed. `InventoryManager` now holds each catch as a server-side `pendingCatch`; `FishingManager` calls `AddPendingCatch` and `ReelResult` reports `pending` / `pendingUid`. New `PlacePendingFish` and `ReleasePendingFish` remotes validate and apply placement or release.
 - **Catch Card:** `OK` is replaced by `STORE` and `RELEASE`. `STORE` opens the cooler with the pending fish pre-selected; `RELEASE` discards the pending catch.
@@ -73,6 +79,12 @@
   - Idle escape: `Escaped` after `3.5s` continuous slack OR `1.2s` at 0 progress while not holding.
   - Post-catch/escape cooldown `CAST_COOLDOWN = 1.2s` on server and client; input must be released after a result before the next cast.
   - `FishConfig` fish use `minWeight` / `maxWeight`; server rolls weight (2 decimals) and sends `rarity` + `weight` in `ReelResult`.
+
+## Recent changes (pending placement nil-call fix)
+- **Root cause:** `setPanelOpen` called `updatePanelScale()` before that local function was defined (forward reference), so opening the panel crashed at that line and placement flow broke. Moved `updatePanelScale` definition above `setPanelOpen`.
+- **Input fix:** `refresh()` calls in cell `MouseButton1Down`/`MouseEnter`/`MouseLeave` are now deferred with `task.defer`, so rebuilding the grid no longer destroys the button mid-gesture and `Activated` (tap-to-place) fires.
+- **Cleanup:** removed the temporary `warn` in `PlacePendingFish` server handler.
+- Tests: `node tests/run.mjs` (55 checks) and `rojo build` pass.
 
 ## Next steps
 1. Sync `src/` to Studio (Rojo or manual copy) and Play test Phase 1 and Phase 2 together: cast, catch, check the cooler HUD, tap-to-select, valid/invalid highlights, `ROTATE`, `DISCARD`, the Catch Card cooler line and size badge, and a full cooler (`Cooler Full — Released!`).

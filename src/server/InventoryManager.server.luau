@@ -232,34 +232,34 @@ local function addPendingCatch(player: Player, data: any): { [string]: any }
 end
 
 -- Places the pending catch into the grid. Returns true when placed.
-local function tryPlacePendingFish(player: Player, payload: any): boolean
+local function tryPlacePendingFish(player: Player, payload: any): (boolean, string?)
 	local pending = pendingCatches[player]
 	if not pending then
-		return false
+		return false, "no pending catch"
 	end
 	if typeof(payload) ~= "table" then
-		return false
+		return false, "bad payload"
 	end
 	local x, y, rotated = payload.x, payload.y, payload.rotated
 	if typeof(x) ~= "number" or typeof(y) ~= "number" or typeof(rotated) ~= "boolean" then
-		return false
+		return false, "bad x/y/rotated types"
 	end
 	if x ~= x or y ~= y or x == math.huge or y == math.huge or x == -math.huge or y == -math.huge then
-		return false
+		return false, "non-finite coords"
 	end
 	if math.floor(x) ~= x or math.floor(y) ~= y then
-		return false
+		return false, "non-integer coords"
 	end
 
 	local inv = getInventory(player)
 	local cfg = FishConfig.Get(pending.fishId)
 	if not cfg then
-		return false
+		return false, "unknown fish config"
 	end
 	local gridWidth, gridHeight = getGrid(inv)
 	local occupied = buildOccupancy(inv)
 	if not GridUtils.CanPlace(x, y, cfg.width, cfg.height, rotated, gridWidth, gridHeight, occupied) then
-		return false
+		return false, "cannot place (bounds/overlap)"
 	end
 
 	local fish: StoredFish = {
@@ -275,7 +275,7 @@ local function tryPlacePendingFish(player: Player, payload: any): boolean
 	}
 	table.insert(inv.fish, fish)
 	pendingCatches[player] = nil
-	return true
+	return true, "placed"
 end
 
 -- Releases the pending catch without storing it.
@@ -369,14 +369,13 @@ DiscardFish.OnServerEvent:Connect(function(player: Player, payload: any)
 end)
 
 PlacePendingFish.OnServerEvent:Connect(function(player: Player, payload: any)
+	print("[Ngail][Server] PlacePendingFish received", player.Name, payload)
 	if not allowRequest(player, "PlacePendingFish") then
 		return
 	end
 	local inv = getInventory(player)
-	local placed = tryPlacePendingFish(player, payload)
-	if placed then
-		-- keep pending cleared
-	end
+	local ok, reason = tryPlacePendingFish(player, payload)
+	print("[Ngail][Server] PlacePendingFish", if ok then "succeeded" else ("rejected: " .. tostring(reason)))
 	sendSync(player, inv)
 end)
 

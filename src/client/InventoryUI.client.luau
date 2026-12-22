@@ -19,6 +19,7 @@
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local UserInputService = game:GetService("UserInputService")
+local Workspace = game:GetService("Workspace")
 
 local player = Players.LocalPlayer
 local playerGui = player:WaitForChild("PlayerGui")
@@ -51,14 +52,15 @@ local DISABLED_TEXT = Color3.fromRGB(110, 116, 122)
 
 -- Layout constants (panel inner width = 284 px, cells are at least 44 px on 6x4).
 local GRID_AREA_WIDTH = 284
-local GRID_GAP = 4
-local GRID_TOP = 44
-local MAX_CELL_SIZE = 44
-local MIN_CELL_SIZE = 24
-local ROTATE_BUTTON_HEIGHT = 44
-local INSPECTOR_HEIGHT = 118
+local GRID_GAP = 3
+local GRID_TOP = 40
+local MAX_CELL_SIZE = 42
+local MIN_CELL_SIZE = 22
+local ROTATE_BUTTON_HEIGHT = 40
+local INSPECTOR_HEIGHT = 112
 local MAX_PANEL_WIDTH = 320
-local MAX_PANEL_HEIGHT = 440
+local MAX_PANEL_HEIGHT = 480
+local PANEL_SCALE_MIN = 0.72
 
 local function create(className: string, props: { [string]: any }, children: { Instance }?): any
 	local instance = Instance.new(className)
@@ -86,23 +88,58 @@ local screenGui = create("ScreenGui", {
 	Parent = playerGui,
 })
 
--- HUD button (top-left): opens the cooler panel.
+-- HUD button (top-right): opens the cooler panel. Compact: crate icon + used/max counter.
 local coolerButton = create("TextButton", {
 	Name = "CoolerButton",
 	AnchorPoint = Vector2.new(1, 0),
 	Position = UDim2.new(1, -16, 0, 16),
-	Size = UDim2.new(0, 166, 0, 44),
+	Size = UDim2.new(0, 128, 0, 38),
 	BackgroundColor3 = NOIR_CHARCOAL,
 	BorderSizePixel = 0,
 	AutoButtonColor = true,
 	Font = Enum.Font.GothamBold,
-	TextSize = 13,
+	TextSize = 12,
 	TextColor3 = CREAM_AMBER,
-	Text = "COOLER (0/24)",
+	Text = "COOLER\n0/24",
+	TextYAlignment = Enum.TextYAlignment.Center,
 	Parent = screenGui,
 }, {
 	create("UICorner", { CornerRadius = UDim.new(0, 8) }),
 	create("UIStroke", { Color = BRASS, Thickness = 2, Transparency = 0.05 }),
+})
+
+-- Small crate/cooler icon frame inside the HUD button.
+local coolerIconFrame = create("Frame", {
+	Name = "CrateIcon",
+	AnchorPoint = Vector2.new(0, 0.5),
+	Position = UDim2.new(0, 6, 0.5, 0),
+	Size = UDim2.new(0, 22, 0, 22),
+	BackgroundColor3 = NOIR_BAR_BG,
+	BorderSizePixel = 0,
+	Parent = coolerButton,
+}, {
+	create("UICorner", { CornerRadius = UDim.new(0, 4) }),
+	create("UIStroke", { Color = BRASS, Thickness = 1, Transparency = 0.15 }),
+})
+create("Frame", {
+	Name = "Lid",
+	Position = UDim2.new(0, 2, 0, 2),
+	Size = UDim2.new(1, -4, 0, 6),
+	BackgroundColor3 = BRASS,
+	BorderSizePixel = 0,
+	Parent = coolerIconFrame,
+}, {
+	create("UICorner", { CornerRadius = UDim.new(0, 2) }),
+})
+create("Frame", {
+	Name = "Body",
+	Position = UDim2.new(0, 2, 0, 10),
+	Size = UDim2.new(1, -4, 0, 10),
+	BackgroundColor3 = TEAL,
+	BorderSizePixel = 0,
+	Parent = coolerIconFrame,
+}, {
+	create("UICorner", { CornerRadius = UDim.new(0, 2) }),
 })
 
 -- Panel. It is a TextButton so taps on the panel background never pass through
@@ -111,18 +148,21 @@ local panel = create("TextButton", {
 	Name = "Panel",
 	AnchorPoint = Vector2.new(0.5, 0.5),
 	Position = UDim2.new(0.5, 0, 0.5, 0),
-	Size = UDim2.new(1, -24, 0, MAX_PANEL_HEIGHT),
+	Size = UDim2.new(1, -24, 0, 0),
 	BackgroundColor3 = NOIR_SLATE,
 	BackgroundTransparency = 0.03,
 	BorderSizePixel = 0,
 	AutoButtonColor = false,
 	Text = "",
 	Visible = false,
+	AutomaticSize = Enum.AutomaticSize.Y,
 	Parent = screenGui,
 }, {
 	create("UICorner", { CornerRadius = UDim.new(0, 8) }),
 	create("UISizeConstraint", { MaxSize = Vector2.new(MAX_PANEL_WIDTH, MAX_PANEL_HEIGHT) }),
 	create("UIStroke", { Color = BRASS, Thickness = 1.5, Transparency = 0.05 }),
+	create("UIScale", { Name = "PanelScale", Scale = 1 }),
+	create("UIPadding", { PaddingBottom = UDim.new(0, 12) }),
 })
 
 create("TextLabel", {
@@ -423,6 +463,9 @@ local inventory = {
 local selectedUid: string? = nil
 local heldRotated = false
 local panelOpen = false
+local hoveredCell: { x: number, y: number }? = nil
+local pressedCell: { x: number, y: number }? = nil
+local ghostFrame: Frame? = nil
 
 local function getFishSize(fishId: string): (number, number)
 	local cfg = FishConfig.Get(fishId)
@@ -472,6 +515,8 @@ end
 local function clearSelection()
 	selectedUid = nil
 	heldRotated = false
+	hoveredCell = nil
+	pressedCell = nil
 end
 
 local function buildOccupancy(): { [string]: string }
@@ -479,7 +524,7 @@ local function buildOccupancy(): { [string]: string }
 end
 
 local function updateHud()
-	coolerButton.Text = string.format("COOLER (%d/%d)", inventory.used, inventory.maxCells)
+	coolerButton.Text = string.format("COOLER\n%d/%d", inventory.used, inventory.maxCells)
 	panelCount.Text = string.format("%d / %d cells", inventory.used, inventory.maxCells)
 end
 
@@ -535,12 +580,13 @@ local function getCellSize(): number
 end
 
 local function getGridTop(): number
-	return if pendingSlot.Visible then 112 else 44
+	return if pendingSlot.Visible then 104 else 40
 end
 
 local refresh: () -> ()
 
 local function onCellActivated(cellX: number, cellY: number)
+	print("[Ngail][UI] cell clicked", cellX, cellY, heldRotated, inventory.pending and inventory.pending.uid or nil)
 	if not panelOpen then
 		return
 	end
@@ -584,11 +630,21 @@ local function onCellActivated(cellX: number, cellY: number)
 	else
 		MoveFish:FireServer({ uid = suid, x = cellX, y = cellY, rotated = heldRotated })
 	end
+	pressedCell = nil
 	clearSelection()
 	refresh()
 end
 
+local function previewCellCoords(): (number?, number?)
+	local pc = hoveredCell or pressedCell
+	if not pc then
+		return nil, nil
+	end
+	return pc.x, pc.y
+end
+
 local function renderGrid()
+	ghostFrame = nil
 	for _, child in ipairs(gridHolder:GetChildren()) do
 		child:Destroy()
 	end
@@ -606,15 +662,15 @@ local function renderGrid()
 
 	-- Keep ROTATE and the inspector just under the grid.
 	local gridBottom = gridTop + totalHeight
-	rotateButton.Position = UDim2.new(0.5, 0, 0, gridBottom + 12)
-	inspector.Position = UDim2.new(0.5, 0, 0, gridBottom + 12 + ROTATE_BUTTON_HEIGHT + 10)
+	rotateButton.Position = UDim2.new(0.5, 0, 0, gridBottom + 8)
+	inspector.Position = UDim2.new(0.5, 0, 0, gridBottom + 8 + ROTATE_BUTTON_HEIGHT + 8)
 
 	local function cellSizeOf(fishId: string): (number, number)
 		return getFishSize(fishId)
 	end
 	local occupied = GridUtils.BuildOccupancy(inventory.fish, cellSizeOf)
 
-	-- Which fish owns each cell (for colors and selection outline).
+	-- Which fish owns each cell (for click selection).
 	local ownerByCell: { [string]: any } = {}
 	for _, fish in ipairs(inventory.fish) do
 		local cfg = FishConfig.Get(fish.fishId)
@@ -628,6 +684,7 @@ local function renderGrid()
 	local selected = selectedFish()
 	local selectedCfg = selected and FishConfig.Get(selected.fishId) or nil
 
+	-- Calm grid: every empty cell stays neutral dark slate.
 	for cy = 0, gridHeight - 1 do
 		for cx = 0, gridWidth - 1 do
 			local cellX, cellY = cx, cy
@@ -636,22 +693,13 @@ local function renderGrid()
 			local backgroundColor = NOIR_BAR_BG
 			local strokeColor = CELL_STROKE
 			local strokeThickness = 1
-			local strokeTransparency = 0.2
+			local strokeTransparency = 0.25
 
-			if owner then
-				local ownerCfg = FishConfig.Get(owner.fishId)
-				backgroundColor = (ownerCfg and ownerCfg.color) or Color3.fromRGB(120, 120, 120)
-				if selected and owner.uid == selected.uid then
-					strokeColor = CREAM_AMBER
-					strokeThickness = 2
-					strokeTransparency = 0
-				else
-					local rarityName = (owner.rarity or (ownerCfg and ownerCfg.rarity)) or "Common"
-					local rarityInfo = FishConfig.RARITIES[rarityName]
-					strokeColor = (rarityInfo and rarityInfo.color) or BRASS
-					strokeThickness = 1.5
-					strokeTransparency = 0.15
-				end
+			if owner and selected and owner.uid == selected.uid then
+				-- selected fish cells get a subtle cream highlight on the underlying grid
+				strokeColor = CREAM_AMBER
+				strokeThickness = 1
+				strokeTransparency = 0.4
 			end
 
 			local cellButton = create("TextButton", {
@@ -662,120 +710,145 @@ local function renderGrid()
 				BorderSizePixel = 0,
 				AutoButtonColor = false,
 				Text = "",
+				Active = true,
 				Parent = gridHolder,
 			}, {
 				create("UICorner", { CornerRadius = UDim.new(0, 4) }),
 				create("UIStroke", { Color = strokeColor, Thickness = strokeThickness, Transparency = strokeTransparency }),
 			})
 
-			-- Placement hints while a fish is held: teal = valid, rust = blocked.
-			if selected and selectedCfg then
-				local valid = GridUtils.CanPlace(
-					cellX,
-					cellY,
-					selectedCfg.width,
-					selectedCfg.height,
-					heldRotated,
-					gridWidth,
-					gridHeight,
-					occupied,
-					selected.uid
-				)
-				create("Frame", {
-					Name = "Hint",
-					Size = UDim2.fromScale(1, 1),
-					BackgroundColor3 = if valid then TEAL else DANGER_RUST,
-					BackgroundTransparency = if valid then 0.42 else 0.62,
-					BorderSizePixel = 0,
-					ZIndex = 2,
-					Parent = cellButton,
-				}, {
-					create("UICorner", { CornerRadius = UDim.new(0, 4) }),
-				})
-			end
-
-			if owner and cellX == owner.x and cellY == owner.y then
-				local ownerCfg = FishConfig.Get(owner.fishId)
-				local fishColor = (ownerCfg and ownerCfg.color) or Color3.fromRGB(190, 190, 190)
-				local shortName = (ownerCfg and ownerCfg.shortName) or (ownerCfg and ownerCfg.name) or owner.fishId
-				local rarityName = (owner.rarity or (ownerCfg and ownerCfg.rarity)) or "Common"
-				local rarityInfo = FishConfig.RARITIES[rarityName]
-				local rarityColor = (rarityInfo and rarityInfo.color) or BRASS
-
-				local iconSize = math.max(12, math.floor(cellSize * 0.55))
-				local body = create("Frame", {
-					Name = "FishBody",
-					Position = UDim2.new(0, 4, 0, 4),
-					Size = UDim2.new(0, iconSize, 0, math.max(8, math.floor(iconSize * 0.55))),
-					BackgroundColor3 = fishColor,
-					BorderSizePixel = 0,
-					ZIndex = 3,
-					Parent = cellButton,
-				}, {
-					create("UICorner", { CornerRadius = UDim.new(1, 0) }),
-				})
-				create("Frame", {
-					Name = "FishTail",
-					AnchorPoint = Vector2.new(0.5, 0.5),
-					Position = UDim2.new(0, 4 + iconSize + 2, 0, 4 + math.floor(iconSize * 0.27)),
-					Size = UDim2.new(0, math.max(6, math.floor(iconSize * 0.45)), 0, math.max(6, math.floor(iconSize * 0.45))),
-					Rotation = 45,
-					BackgroundColor3 = fishColor,
-					BorderSizePixel = 0,
-					ZIndex = 3,
-					Parent = cellButton,
-				}, {
-					create("UICorner", { CornerRadius = UDim.new(0, 3) }),
-				})
-				create("Frame", {
-					Name = "FishEye",
-					AnchorPoint = Vector2.new(0.5, 0.5),
-					Position = UDim2.new(0, 4 + math.floor(iconSize * 0.25), 0, 4 + math.floor(iconSize * 0.27)),
-					Size = UDim2.new(0, math.max(3, math.floor(iconSize * 0.18)), 0, math.max(3, math.floor(iconSize * 0.18))),
-					BackgroundColor3 = Color3.fromRGB(20, 22, 28),
-					BorderSizePixel = 0,
-					ZIndex = 4,
-					Parent = body,
-				}, {
-					create("UICorner", { CornerRadius = UDim.new(1, 0) }),
-				})
-
-				create("TextLabel", {
-					Name = "FishName",
-					BackgroundTransparency = 1,
-					Position = UDim2.new(0, 4, 1, -26),
-					Size = UDim2.new(1, -8, 0, 12),
-					Font = Enum.Font.GothamBold,
-					TextSize = 9,
-					TextColor3 = CREAM_AMBER,
-					TextXAlignment = Enum.TextXAlignment.Left,
-					TextTruncate = Enum.TextTruncate.AtEnd,
-					Text = shortName,
-					ZIndex = 4,
-					Parent = cellButton,
-				})
-				create("TextLabel", {
-					Name = "FishWeight",
-					BackgroundTransparency = 1,
-					Position = UDim2.new(0, 4, 1, -14),
-					Size = UDim2.new(1, -8, 0, 11),
-					Font = Enum.Font.Gotham,
-					TextSize = 8,
-					TextColor3 = TEXT_SOFT,
-					TextXAlignment = Enum.TextXAlignment.Left,
-					TextTruncate = Enum.TextTruncate.AtEnd,
-					Text = string.format("%.1fkg", tonumber(owner.weight) or 0),
-					ZIndex = 4,
-					Parent = cellButton,
-				})
-			end
-
 			cellButton.Activated:Connect(function()
 				onCellActivated(cellX, cellY)
 			end)
+			cellButton.MouseButton1Down:Connect(function()
+				pressedCell = { x = cellX, y = cellY }
+				updateGhostPreview()
+			end)
+			cellButton.MouseEnter:Connect(function()
+				hoveredCell = { x = cellX, y = cellY }
+				updateGhostPreview()
+			end)
+			cellButton.MouseLeave:Connect(function()
+				if hoveredCell and hoveredCell.x == cellX and hoveredCell.y == cellY then
+					hoveredCell = nil
+					updateGhostPreview()
+				end
+			end)
+		end
+	end
+
+	-- Single continuous spanning tile for each placed fish, overlaid on the grid.
+	for _, fish in ipairs(inventory.fish) do
+		local cfg = FishConfig.Get(fish.fishId)
+		if not cfg then
+			continue
+		end
+		local w, h = GridUtils.GetRotatedSize(cfg.width, cfg.height, fish.rotated == true)
+		local tileWidth = w * cellSize + (w - 1) * GRID_GAP
+		local tileHeight = h * cellSize + (h - 1) * GRID_GAP
+		local rarityName = fish.rarity or cfg.rarity
+		local rarityInfo = FishConfig.RARITIES[rarityName]
+		local rarityColor = (rarityInfo and rarityInfo.color) or BRASS
+		local isSelected = (selected and selected.uid == fish.uid)
+		local border = if isSelected then CREAM_AMBER else rarityColor
+		local borderThickness = if isSelected then 2.5 else 1.5
+
+		local tile = create("Frame", {
+			Name = "FishTile_" .. fish.uid,
+			Position = UDim2.new(0, fish.x * step, 0, fish.y * step),
+			Size = UDim2.new(0, tileWidth, 0, tileHeight),
+			BackgroundColor3 = cfg.color,
+			BackgroundTransparency = 0.08,
+			BorderSizePixel = 0,
+			ZIndex = 4,
+			Active = false,
+			Parent = gridHolder,
+		}, {
+			create("UICorner", { CornerRadius = UDim.new(0, 6) }),
+			create("UIStroke", { Color = border, Thickness = borderThickness, Transparency = 0.05 }),
+		})
+
+		-- Fish silhouette centered in the tile.
+		local iconSize = math.max(14, math.floor(math.min(tileWidth, tileHeight) * 0.42))
+		local body = create("Frame", {
+			Name = "Body",
+			AnchorPoint = Vector2.new(0.5, 0.5),
+			Position = UDim2.new(0.5, 0, 0.42, 0),
+			Size = UDim2.new(0, iconSize, 0, math.max(8, math.floor(iconSize * 0.58))),
+			BackgroundColor3 = cfg.color,
+			BorderSizePixel = 0,
+			Rotation = if fish.rotated == true then 90 else 0,
+			ZIndex = 5,
+			Parent = tile,
+		}, {
+			create("UICorner", { CornerRadius = UDim.new(1, 0) }),
+			create("UIStroke", { Color = Color3.fromRGB(20, 22, 28), Thickness = 1, Transparency = 0.35 }),
+		})
+		create("Frame", {
+			Name = "Tail",
+			AnchorPoint = Vector2.new(0.5, 0.5),
+			Position = UDim2.new(0.5, math.floor(iconSize * 0.7), 0.42, 0),
+			Size = UDim2.new(0, math.max(6, math.floor(iconSize * 0.45)), 0, math.max(6, math.floor(iconSize * 0.45))),
+			BackgroundColor3 = cfg.color,
+			BorderSizePixel = 0,
+			Rotation = 45 + (if fish.rotated == true then 90 else 0),
+			ZIndex = 5,
+			Parent = tile,
+		}, {
+			create("UICorner", { CornerRadius = UDim.new(0, 3) }),
+		})
+		create("Frame", {
+			Name = "Eye",
+			AnchorPoint = Vector2.new(0.5, 0.5),
+			Position = UDim2.new(0.5, -math.floor(iconSize * 0.2), 0.42, -math.floor(iconSize * 0.12)),
+			Size = UDim2.new(0, math.max(3, math.floor(iconSize * 0.18)), 0, math.max(3, math.floor(iconSize * 0.18))),
+			BackgroundColor3 = Color3.fromRGB(20, 22, 28),
+			BorderSizePixel = 0,
+			ZIndex = 6,
+			Parent = body,
+		}, {
+			create("UICorner", { CornerRadius = UDim.new(1, 0) }),
+		})
+
+		create("TextLabel", {
+			Name = "FishName",
+			BackgroundTransparency = 1,
+			Position = UDim2.new(0, 4, 1, -26),
+			Size = UDim2.new(1, -8, 0, 12),
+			Font = Enum.Font.GothamBold,
+			TextSize = 10,
+			TextColor3 = CREAM_AMBER,
+			TextXAlignment = Enum.TextXAlignment.Center,
+			TextTruncate = Enum.TextTruncate.AtEnd,
+			Text = cfg.shortName or cfg.name,
+			ZIndex = 5,
+			Parent = tile,
+		})
+		create("TextLabel", {
+			Name = "FishWeight",
+			BackgroundTransparency = 1,
+			Position = UDim2.new(0, 4, 1, -14),
+			Size = UDim2.new(1, -8, 0, 11),
+			Font = Enum.Font.Gotham,
+			TextSize = 9,
+			TextColor3 = TEXT_SOFT,
+			TextXAlignment = Enum.TextXAlignment.Center,
+			TextTruncate = Enum.TextTruncate.AtEnd,
+			Text = string.format("%.1fkg", tonumber(fish.weight) or 0),
+			ZIndex = 5,
+			Parent = tile,
+		})
+	end
+
+	-- Ghost footprint preview for the held/pending fish at the hovered/targeted cell.
+	if selected and selectedCfg then
+		local pcx, pcy = previewCellCoords()
+		if pcx ~= nil and pcy ~= nil then
+			createGhostFrame(pcx, pcy)
 		end
 	end
 end
+
 
 local function updatePendingSlot()
 	local pending = inventory.pending
@@ -790,7 +863,13 @@ local function updatePendingSlot()
 	pendingBody.BackgroundColor3 = cfg.color
 	pendingTail.BackgroundColor3 = cfg.color
 	pendingName.Text = cfg.name
-	pendingMeta.Text = string.format("%s  •  %.2f kg  •  %dx%d", cfg.shortName or cfg.name, tonumber(pending.weight) or 0, cfg.width, cfg.height)
+
+	-- Rotate the pending slot silhouette + dimensions when this fish is selected and rotated.
+	local isPendingSelected = (selectedUid == pending.uid)
+	local rotatedNow = isPendingSelected and heldRotated or false
+	local width, height = GridUtils.GetRotatedSize(cfg.width, cfg.height, rotatedNow)
+	pendingIcon.Rotation = if rotatedNow then 90 else 0
+	pendingMeta.Text = string.format("%s  •  %.2f kg  •  %dx%d", cfg.shortName or cfg.name, tonumber(pending.weight) or 0, width, height)
 
 	local rarityName = pending.rarity or cfg.rarity
 	local rarityInfo = FishConfig.RARITIES[rarityName]
@@ -801,11 +880,133 @@ local function updatePendingSlot()
 	pendingIcon:FindFirstChildOfClass("UIStroke").Color = (rarityInfo and rarityInfo.color) or BRASS
 end
 
+local function createGhostFrame(pcx: number, pcy: number): any
+	local selected = selectedFish()
+	local selectedCfg = selected and FishConfig.Get(selected.fishId) or nil
+	local gridWidth = math.max(inventory.gridWidth, 1)
+	local gridHeight = math.max(inventory.gridHeight, 1)
+	local cellSize = getCellSize()
+	local step = cellSize + GRID_GAP
+	local occupied = buildOccupancy()
+	local valid = false
+	local gw, gh = 1, 1
+	if selected and selectedCfg then
+		valid = GridUtils.CanPlace(pcx, pcy, selectedCfg.width, selectedCfg.height, heldRotated, gridWidth, gridHeight, occupied, selected.uid)
+		gw, gh = GridUtils.GetRotatedSize(selectedCfg.width, selectedCfg.height, heldRotated)
+	end
+	local ghostWidth = gw * cellSize + (gw - 1) * GRID_GAP
+	local ghostHeight = gh * cellSize + (gh - 1) * GRID_GAP
+	local ghostColor = if valid then TEAL else DANGER_RUST
+	local ghost = create("Frame", {
+		Name = "GhostPreview",
+		Position = UDim2.new(0, pcx * step, 0, pcy * step),
+		Size = UDim2.new(0, ghostWidth, 0, ghostHeight),
+		BackgroundColor3 = ghostColor,
+		BackgroundTransparency = 0.55,
+		BorderSizePixel = 0,
+		ZIndex = 7,
+		Active = false,
+		Parent = gridHolder,
+	}, {
+		create("UICorner", { CornerRadius = UDim.new(0, 6) }),
+		create("UIStroke", { Color = ghostColor, Thickness = 2, Transparency = 0.1 }),
+	})
+	local gIconSize = math.max(12, math.floor(math.min(ghostWidth, ghostHeight) * 0.4))
+	create("Frame", {
+		Name = "GhostBody",
+		AnchorPoint = Vector2.new(0.5, 0.5),
+		Position = UDim2.new(0.5, 0, 0.5, 0),
+		Size = UDim2.new(0, gIconSize, 0, math.max(8, math.floor(gIconSize * 0.58))),
+		BackgroundColor3 = ghostColor,
+		BackgroundTransparency = 0.2,
+		BorderSizePixel = 0,
+		Rotation = if heldRotated then 90 else 0,
+		ZIndex = 8,
+		Parent = ghost,
+	}, {
+		create("UICorner", { CornerRadius = UDim.new(1, 0) }),
+	})
+	create("TextLabel", {
+		Name = "GhostSize",
+		BackgroundTransparency = 1,
+		AnchorPoint = Vector2.new(0.5, 0),
+		Position = UDim2.new(0.5, 0, 1, -14),
+		Size = UDim2.new(1, -4, 0, 12),
+		Font = Enum.Font.GothamBold,
+		TextSize = 9,
+		TextColor3 = CREAM_AMBER,
+		TextXAlignment = Enum.TextXAlignment.Center,
+		Text = string.format("%dx%d", gw, gh),
+		ZIndex = 8,
+		Parent = ghost,
+	})
+	ghostFrame = ghost
+	return ghost
+end
+
+local function updateGhostPreview()
+	if not panelOpen then
+		return
+	end
+	local selected = selectedFish()
+	local selectedCfg = selected and FishConfig.Get(selected.fishId) or nil
+	if not (selected and selectedCfg) then
+		if ghostFrame and ghostFrame.Parent then
+			ghostFrame.Visible = false
+		end
+		return
+	end
+	local pcx, pcy = previewCellCoords()
+	if pcx == nil or pcy == nil then
+		if ghostFrame and ghostFrame.Parent then
+			ghostFrame.Visible = false
+		end
+		return
+	end
+	if not (ghostFrame and ghostFrame.Parent) then
+		createGhostFrame(pcx, pcy)
+		return
+	end
+	local gridWidth = math.max(inventory.gridWidth, 1)
+	local gridHeight = math.max(inventory.gridHeight, 1)
+	local cellSize = getCellSize()
+	local step = cellSize + GRID_GAP
+	local occupied = buildOccupancy()
+	local valid = GridUtils.CanPlace(pcx, pcy, selectedCfg.width, selectedCfg.height, heldRotated, gridWidth, gridHeight, occupied, selected.uid)
+	local gw, gh = GridUtils.GetRotatedSize(selectedCfg.width, selectedCfg.height, heldRotated)
+	local ghostWidth = gw * cellSize + (gw - 1) * GRID_GAP
+	local ghostHeight = gh * cellSize + (gh - 1) * GRID_GAP
+	local ghostColor = if valid then TEAL else DANGER_RUST
+	ghostFrame.Position = UDim2.new(0, pcx * step, 0, pcy * step)
+	ghostFrame.Size = UDim2.new(0, ghostWidth, 0, ghostHeight)
+	ghostFrame.BackgroundColor3 = ghostColor
+	ghostFrame.Visible = true
+	local stroke = ghostFrame:FindFirstChildOfClass("UIStroke")
+	if stroke then
+		stroke.Color = ghostColor
+	end
+	local body = ghostFrame:FindFirstChild("GhostBody")
+	if body then
+		body.BackgroundColor3 = ghostColor
+	end
+end
+
 refresh = function()
 	updateHud()
 	updatePendingSlot()
 	renderGrid()
 	updateInspector()
+end
+
+local function updatePanelScale()
+	local camera = Workspace.CurrentCamera
+	local viewportHeight = (camera and camera.ViewportSize.Y) or 720
+	local available = viewportHeight - 40
+	local scale = math.clamp(available / MAX_PANEL_HEIGHT, PANEL_SCALE_MIN, 1)
+	local uiScale = panel:FindFirstChildOfClass("UIScale")
+	if uiScale then
+		uiScale.Scale = scale
+	end
 end
 
 local function setPanelOpen(open: boolean)
@@ -817,6 +1018,7 @@ local function setPanelOpen(open: boolean)
 			selectedUid = inventory.pending.uid
 			heldRotated = false
 		end
+		updatePanelScale()
 		refresh()
 	else
 		clearSelection()
@@ -825,7 +1027,20 @@ end
 
 playerGui:GetAttributeChangedSignal("OpenCoolerRequest"):Connect(function()
 	setPanelOpen(true)
+	updatePanelScale()
 end)
+
+local function onViewportChanged()
+	updatePanelScale()
+	if panelOpen then
+		refresh()
+	end
+end
+
+local cam = Workspace.CurrentCamera
+if cam then
+	cam:GetPropertyChangedSignal("ViewportSize"):Connect(onViewportChanged)
+end
 
 local function rotateSelected()
 	if not selectedFish() then
