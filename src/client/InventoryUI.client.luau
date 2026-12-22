@@ -32,6 +32,8 @@ local RequestInventory = Network.Get("RequestInventory")
 local InventorySync = Network.Get("InventorySync")
 local MoveFish = Network.Get("MoveFish")
 local DiscardFish = Network.Get("DiscardFish")
+local PlacePendingFish = Network.Get("PlacePendingFish")
+local ReleasePendingFish = Network.Get("ReleasePendingFish")
 
 -- Theme A (Dredge / Noir Harbour).
 local NOIR_SLATE = Color3.fromRGB(20, 24, 28)
@@ -87,7 +89,8 @@ local screenGui = create("ScreenGui", {
 -- HUD button (top-left): opens the cooler panel.
 local coolerButton = create("TextButton", {
 	Name = "CoolerButton",
-	Position = UDim2.new(0, 16, 0, 16),
+	AnchorPoint = Vector2.new(1, 0),
+	Position = UDim2.new(1, -16, 0, 16),
 	Size = UDim2.new(0, 166, 0, 44),
 	BackgroundColor3 = NOIR_CHARCOAL,
 	BorderSizePixel = 0,
@@ -165,6 +168,100 @@ local closeButton = create("TextButton", {
 }, {
 	create("UICorner", { CornerRadius = UDim.new(0, 6) }),
 	create("UIStroke", { Color = BRASS, Thickness = 1.5, Transparency = 0.1 }),
+})
+
+local pendingSlot = create("TextButton", {
+	Name = "PendingSlot",
+	AnchorPoint = Vector2.new(0.5, 0),
+	Position = UDim2.new(0.5, 0, 0, 44),
+	Size = UDim2.new(0, 260, 0, 56),
+	BackgroundColor3 = NOIR_BAR_BG,
+	BorderSizePixel = 0,
+	AutoButtonColor = false,
+	Text = "",
+	Visible = false,
+	Parent = panel,
+}, {
+	create("UICorner", { CornerRadius = UDim.new(0, 6) }),
+	create("UIStroke", { Color = BRASS, Thickness = 1.5, Transparency = 0.1 }),
+})
+
+local pendingIcon = create("Frame", {
+	Name = "Icon",
+	Position = UDim2.new(0, 8, 0, 6),
+	Size = UDim2.new(0, 44, 0, 44),
+	BackgroundColor3 = Color3.fromRGB(24, 26, 34),
+	BorderSizePixel = 0,
+	Parent = pendingSlot,
+}, {
+	create("UICorner", { CornerRadius = UDim.new(0, 8) }),
+	create("UIStroke", { Color = BRASS, Thickness = 1, Transparency = 0.2 }),
+})
+
+local pendingBody = create("Frame", {
+	Name = "Body",
+	AnchorPoint = Vector2.new(0.5, 0.5),
+	Position = UDim2.new(0.5, 0, 0.5, 0),
+	Size = UDim2.new(0, 24, 0, 14),
+	BackgroundColor3 = Color3.fromRGB(190, 190, 190),
+	BorderSizePixel = 0,
+	Parent = pendingIcon,
+}, {
+	create("UICorner", { CornerRadius = UDim.new(1, 0) }),
+})
+
+local pendingTail = create("Frame", {
+	Name = "Tail",
+	AnchorPoint = Vector2.new(0.5, 0.5),
+	Position = UDim2.new(0.82, 0, 0.5, 0),
+	Size = UDim2.new(0, 12, 0, 12),
+	Rotation = 45,
+	BackgroundColor3 = Color3.fromRGB(190, 190, 190),
+	BorderSizePixel = 0,
+	Parent = pendingIcon,
+}, {
+	create("UICorner", { CornerRadius = UDim.new(0, 3) }),
+})
+
+create("Frame", {
+	Name = "Eye",
+	AnchorPoint = Vector2.new(0.5, 0.5),
+	Position = UDim2.new(0.25, 0, 0.35, 0),
+	Size = UDim2.new(0, 4, 0, 4),
+	BackgroundColor3 = Color3.fromRGB(20, 22, 28),
+	BorderSizePixel = 0,
+	ZIndex = 2,
+	Parent = pendingBody,
+}, {
+	create("UICorner", { CornerRadius = UDim.new(1, 0) }),
+})
+
+local pendingName = create("TextLabel", {
+	Name = "Name",
+	BackgroundTransparency = 1,
+	Position = UDim2.new(0, 60, 0, 8),
+	Size = UDim2.new(1, -68, 0, 18),
+	Font = Enum.Font.GothamBlack,
+	TextSize = 14,
+	TextColor3 = TEXT_SOFT,
+	TextXAlignment = Enum.TextXAlignment.Left,
+	TextTruncate = Enum.TextTruncate.AtEnd,
+	Text = "Pending catch",
+	Parent = pendingSlot,
+})
+
+local pendingMeta = create("TextLabel", {
+	Name = "Meta",
+	BackgroundTransparency = 1,
+	Position = UDim2.new(0, 60, 0, 28),
+	Size = UDim2.new(1, -68, 0, 14),
+	Font = Enum.Font.Gotham,
+	TextSize = 11,
+	TextColor3 = TEXT_MUTED,
+	TextXAlignment = Enum.TextXAlignment.Left,
+	TextTruncate = Enum.TextTruncate.AtEnd,
+	Text = "Tap to select, then tap a cell",
+	Parent = pendingSlot,
 })
 
 local gridHolder = create("Frame", {
@@ -320,6 +417,7 @@ local inventory = {
 	used = 0,
 	maxCells = 24,
 	fish = {},
+	pending = nil,
 }
 
 local selectedUid: string? = nil
@@ -338,12 +436,19 @@ local function findFish(uid: any): any?
 	if typeof(uid) ~= "string" then
 		return nil
 	end
+	if inventory.pending and inventory.pending.uid == uid then
+		return inventory.pending
+	end
 	for _, fish in ipairs(inventory.fish) do
 		if fish.uid == uid then
 			return fish
 		end
 	end
 	return nil
+end
+
+local function pendingFish(): any?
+	return inventory.pending
 end
 
 local function findFishAt(cellX: number, cellY: number): any?
@@ -429,6 +534,10 @@ local function getCellSize(): number
 	return math.clamp(size, MIN_CELL_SIZE, MAX_CELL_SIZE)
 end
 
+local function getGridTop(): number
+	return if pendingSlot.Visible then 112 else 44
+end
+
 local refresh: () -> ()
 
 local function onCellActivated(cellX: number, cellY: number)
@@ -470,7 +579,11 @@ local function onCellActivated(cellX: number, cellY: number)
 		return
 	end
 
-	MoveFish:FireServer({ uid = suid, x = cellX, y = cellY, rotated = heldRotated })
+	if inventory.pending and suid == inventory.pending.uid then
+		PlacePendingFish:FireServer({ x = cellX, y = cellY, rotated = heldRotated })
+	else
+		MoveFish:FireServer({ uid = suid, x = cellX, y = cellY, rotated = heldRotated })
+	end
 	clearSelection()
 	refresh()
 end
@@ -480,6 +593,7 @@ local function renderGrid()
 		child:Destroy()
 	end
 
+	local gridTop = getGridTop()
 	local gridWidth = math.max(inventory.gridWidth, 1)
 	local gridHeight = math.max(inventory.gridHeight, 1)
 	local cellSize = getCellSize()
@@ -487,10 +601,11 @@ local function renderGrid()
 	local totalWidth = gridWidth * cellSize + (gridWidth - 1) * GRID_GAP
 	local totalHeight = gridHeight * cellSize + (gridHeight - 1) * GRID_GAP
 
+	gridHolder.Position = UDim2.new(0.5, 0, 0, gridTop)
 	gridHolder.Size = UDim2.new(0, totalWidth, 0, totalHeight)
 
 	-- Keep ROTATE and the inspector just under the grid.
-	local gridBottom = GRID_TOP + totalHeight
+	local gridBottom = gridTop + totalHeight
 	rotateButton.Position = UDim2.new(0.5, 0, 0, gridBottom + 12)
 	inspector.Position = UDim2.new(0.5, 0, 0, gridBottom + 12 + ROTATE_BUTTON_HEIGHT + 10)
 
@@ -531,9 +646,11 @@ local function renderGrid()
 					strokeThickness = 2
 					strokeTransparency = 0
 				else
-					strokeColor = BRASS
+					local rarityName = (owner.rarity or (ownerCfg and ownerCfg.rarity)) or "Common"
+					local rarityInfo = FishConfig.RARITIES[rarityName]
+					strokeColor = (rarityInfo and rarityInfo.color) or BRASS
 					strokeThickness = 1.5
-					strokeTransparency = 0.3
+					strokeTransparency = 0.15
 				end
 			end
 
@@ -577,6 +694,82 @@ local function renderGrid()
 				})
 			end
 
+			if owner and cellX == owner.x and cellY == owner.y then
+				local ownerCfg = FishConfig.Get(owner.fishId)
+				local fishColor = (ownerCfg and ownerCfg.color) or Color3.fromRGB(190, 190, 190)
+				local shortName = (ownerCfg and ownerCfg.shortName) or (ownerCfg and ownerCfg.name) or owner.fishId
+				local rarityName = (owner.rarity or (ownerCfg and ownerCfg.rarity)) or "Common"
+				local rarityInfo = FishConfig.RARITIES[rarityName]
+				local rarityColor = (rarityInfo and rarityInfo.color) or BRASS
+
+				local iconSize = math.max(12, math.floor(cellSize * 0.55))
+				local body = create("Frame", {
+					Name = "FishBody",
+					Position = UDim2.new(0, 4, 0, 4),
+					Size = UDim2.new(0, iconSize, 0, math.max(8, math.floor(iconSize * 0.55))),
+					BackgroundColor3 = fishColor,
+					BorderSizePixel = 0,
+					ZIndex = 3,
+					Parent = cellButton,
+				}, {
+					create("UICorner", { CornerRadius = UDim.new(1, 0) }),
+				})
+				create("Frame", {
+					Name = "FishTail",
+					AnchorPoint = Vector2.new(0.5, 0.5),
+					Position = UDim2.new(0, 4 + iconSize + 2, 0, 4 + math.floor(iconSize * 0.27)),
+					Size = UDim2.new(0, math.max(6, math.floor(iconSize * 0.45)), 0, math.max(6, math.floor(iconSize * 0.45))),
+					Rotation = 45,
+					BackgroundColor3 = fishColor,
+					BorderSizePixel = 0,
+					ZIndex = 3,
+					Parent = cellButton,
+				}, {
+					create("UICorner", { CornerRadius = UDim.new(0, 3) }),
+				})
+				create("Frame", {
+					Name = "FishEye",
+					AnchorPoint = Vector2.new(0.5, 0.5),
+					Position = UDim2.new(0, 4 + math.floor(iconSize * 0.25), 0, 4 + math.floor(iconSize * 0.27)),
+					Size = UDim2.new(0, math.max(3, math.floor(iconSize * 0.18)), 0, math.max(3, math.floor(iconSize * 0.18))),
+					BackgroundColor3 = Color3.fromRGB(20, 22, 28),
+					BorderSizePixel = 0,
+					ZIndex = 4,
+					Parent = body,
+				}, {
+					create("UICorner", { CornerRadius = UDim.new(1, 0) }),
+				})
+
+				create("TextLabel", {
+					Name = "FishName",
+					BackgroundTransparency = 1,
+					Position = UDim2.new(0, 4, 1, -26),
+					Size = UDim2.new(1, -8, 0, 12),
+					Font = Enum.Font.GothamBold,
+					TextSize = 9,
+					TextColor3 = CREAM_AMBER,
+					TextXAlignment = Enum.TextXAlignment.Left,
+					TextTruncate = Enum.TextTruncate.AtEnd,
+					Text = shortName,
+					ZIndex = 4,
+					Parent = cellButton,
+				})
+				create("TextLabel", {
+					Name = "FishWeight",
+					BackgroundTransparency = 1,
+					Position = UDim2.new(0, 4, 1, -14),
+					Size = UDim2.new(1, -8, 0, 11),
+					Font = Enum.Font.Gotham,
+					TextSize = 8,
+					TextColor3 = TEXT_SOFT,
+					TextXAlignment = Enum.TextXAlignment.Left,
+					TextTruncate = Enum.TextTruncate.AtEnd,
+					Text = string.format("%.1fkg", tonumber(owner.weight) or 0),
+					ZIndex = 4,
+					Parent = cellButton,
+				})
+			end
+
 			cellButton.Activated:Connect(function()
 				onCellActivated(cellX, cellY)
 			end)
@@ -584,8 +777,33 @@ local function renderGrid()
 	end
 end
 
+local function updatePendingSlot()
+	local pending = inventory.pending
+	pendingSlot.Visible = pending ~= nil
+	if not pending then
+		return
+	end
+	local cfg = FishConfig.Get(pending.fishId)
+	if not cfg then
+		return
+	end
+	pendingBody.BackgroundColor3 = cfg.color
+	pendingTail.BackgroundColor3 = cfg.color
+	pendingName.Text = cfg.name
+	pendingMeta.Text = string.format("%s  •  %.2f kg  •  %dx%d", cfg.shortName or cfg.name, tonumber(pending.weight) or 0, cfg.width, cfg.height)
+
+	local rarityName = pending.rarity or cfg.rarity
+	local rarityInfo = FishConfig.RARITIES[rarityName]
+	local stroke = pendingSlot:FindFirstChildOfClass("UIStroke")
+	if stroke then
+		stroke.Color = (rarityInfo and rarityInfo.color) or BRASS
+	end
+	pendingIcon:FindFirstChildOfClass("UIStroke").Color = (rarityInfo and rarityInfo.color) or BRASS
+end
+
 refresh = function()
 	updateHud()
+	updatePendingSlot()
 	renderGrid()
 	updateInspector()
 end
@@ -595,11 +813,19 @@ local function setPanelOpen(open: boolean)
 	panel.Visible = open
 	playerGui:SetAttribute("CoolerOpen", open)
 	if open then
+		if inventory.pending and selectedUid == nil then
+			selectedUid = inventory.pending.uid
+			heldRotated = false
+		end
 		refresh()
 	else
 		clearSelection()
 	end
 end
+
+playerGui:GetAttributeChangedSignal("OpenCoolerRequest"):Connect(function()
+	setPanelOpen(true)
+end)
 
 local function rotateSelected()
 	if not selectedFish() then
@@ -614,10 +840,27 @@ local function discardSelected()
 	if not selected then
 		return
 	end
-	DiscardFish:FireServer({ uid = selected.uid })
+	if inventory.pending and selected.uid == inventory.pending.uid then
+		ReleasePendingFish:FireServer({})
+	else
+		DiscardFish:FireServer({ uid = selected.uid })
+	end
 	clearSelection()
 	refresh()
 end
+
+pendingSlot.Activated:Connect(function()
+	if not inventory.pending then
+		return
+	end
+	if selectedUid == inventory.pending.uid then
+		clearSelection()
+	else
+		selectedUid = inventory.pending.uid
+		heldRotated = false
+	end
+	refresh()
+end)
 
 coolerButton.Activated:Connect(function()
 	setPanelOpen(not panelOpen)
@@ -681,9 +924,26 @@ InventorySync.OnClientEvent:Connect(function(payload: any)
 	end
 	inventory.fish = fishList
 
-	-- A selected fish may have been discarded (or the server rejected a move).
+	local pendingData = nil
+	if typeof(payload.pending) == "table" and typeof(payload.pending.uid) == "string" and typeof(payload.pending.fishId) == "string" then
+		pendingData = {
+			uid = payload.pending.uid,
+			fishId = payload.pending.fishId,
+			weight = tonumber(payload.pending.weight) or 0,
+			rarity = if typeof(payload.pending.rarity) == "string" then payload.pending.rarity else nil,
+			zoneId = if typeof(payload.pending.zoneId) == "string" then payload.pending.zoneId else "",
+			basePrice = tonumber(payload.pending.basePrice) or 0,
+		}
+	end
+	inventory.pending = pendingData
+
+	-- A selected fish may have been discarded, placed, or released.
 	if selectedUid and not findFish(selectedUid) then
 		clearSelection()
+	end
+	if panelOpen and inventory.pending and selectedUid == nil then
+		selectedUid = inventory.pending.uid
+		heldRotated = false
 	end
 
 	refresh()

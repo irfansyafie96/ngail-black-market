@@ -74,7 +74,8 @@ Use after every feature change. Test in Studio (Play Solo or local multiplayer).
 - [ ] UI still works after respawning (`ResetOnSpawn = false`).
 
 ## Phase 2 — Cooler Grid Inventory
-- [ ] `COOLER (used/max)` HUD button is visible top-left and opens the cooler panel; B key also opens/closes it.
+- [ ] `COOLER (used/max)` HUD button is visible top-right and opens the cooler panel; B key also opens/closes it.
+- [ ] Catch Card has `STORE` and `RELEASE` buttons instead of `OK`.
 - [ ] Cooler grid is 6x4 for the starter box and shows occupied fish in fish colors.
 - [ ] Tapping a fish selects it (cream-amber stroke); tapping it again cancels.
 - [ ] With a fish selected, empty cells show muted teal when the fish fits and rust red when it does not or overlaps.
@@ -83,7 +84,13 @@ Use after every feature change. Test in Studio (Play Solo or local multiplayer).
 - [ ] Inspector shows name, rarity badge, `Weight  X.XX kg`, `Size  WxH`, `Base price  RM X`, and a working 44px `DISCARD` button.
 - [ ] Discarding removes the fish and updates `used/max`.
 - [ ] Catch Card shows a grid size badge (e.g. `1x2`) and `Stored in Cooler (used/max)` in teal, or `Cooler Full — Released!` in light rust when the cooler is full.
-- [ ] Catching a fish that does not fit releases it (`stored = false`) without errors and still reports `coolerUsed` / `coolerMax`.
+- [ ] Catching a fish creates a pending catch instead of auto-storing; the Catch Card offers `STORE` and `RELEASE`.
+- [ ] `STORE` opens the cooler with the pending fish pre-selected; tapping a valid cell places it and clears pending.
+- [ ] `RELEASE` discards the pending catch without placing it.
+- [ ] A pending slot is visible in the cooler while a fish waits, with readable name, weight, and size.
+- [ ] Placed tiles show a fish silhouette, short name, weight, and a rarity-colored border.
+- [ ] `PlacePendingFish` with out-of-bounds or overlapping cells is rejected and pending remains.
+- [ ] `ReleasePendingFish` with no pending catch is rejected.
 - [ ] `MoveFish` with out-of-bounds, fractional, NaN, or wrong-type fields is rejected and the client snaps back.
 - [ ] Moving or discarding another player's or an unknown `uid` is rejected and the client snaps back.
 - [ ] Selecting a fish then placing it on its own current cells is allowed.

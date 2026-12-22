@@ -14,6 +14,8 @@ for _, fish in ipairs(FishConfig.fish) do
 	check(expected ~= nil, "known fish id " .. tostring(fish.id))
 	check(fish.width == expected[1] and fish.height == expected[2], fish.id .. " footprint")
 	check(fish.shape == nil and fish.size == nil, fish.id .. " has no legacy shape/size")
+	check(typeof(fish.shortName) == "string" and #fish.shortName > 0, fish.id .. " has shortName")
+	check(fish.imageId == "", fish.id .. " imageId ready for sprite")
 end
 check(FishConfig.fish[1].value == 8 and FishConfig.fish[5].value == 78, "values unchanged")
 

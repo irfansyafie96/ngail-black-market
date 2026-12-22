@@ -3,6 +3,12 @@
 ## Current milestone
 **Phase 2 — Cooler Grid Inventory** (implemented, needs in-Studio Play test). Phase 1 still also needs Play test.
 
+## Recent changes (Phase 2 refinement: manual pending placement)
+- **Manual placement:** catches are no longer auto-placed. `InventoryManager` now holds each catch as a server-side `pendingCatch`; `FishingManager` calls `AddPendingCatch` and `ReelResult` reports `pending` / `pendingUid`. New `PlacePendingFish` and `ReleasePendingFish` remotes validate and apply placement or release.
+- **Catch Card:** `OK` is replaced by `STORE` and `RELEASE`. `STORE` opens the cooler with the pending fish pre-selected; `RELEASE` discards the pending catch.
+- **Cooler UI:** the `COOLER` HUD button moved to the top-right. A pending-catch staging slot appears in the panel while a fish waits. Placed tiles now show a rarity-colored border plus a small fish silhouette and compact `shortName` / weight text.
+- **FishConfig:** added `shortName` and `imageId` (empty string for now) for future sprites.
+
 ## Recent changes (Phase 2 cooler grid inventory)
 - **Fish footprints:** each fish in `FishConfig.fish` now has `width` and `height` in cooler cells: Ikan Sepat 1x1, Ikan Haruan 1x2, Ikan Keli 1x2, Ikan Baung 2x2, Ikan Toman 1x3. Legacy `shape` / `size` / `GetShapeSize` removed. Shared pure `src/shared/GridUtils.luau` adds `GetRotatedSize`, `IsInsideGrid`, `GetCells`, `CellKey`, `BuildOccupancy`, `CanPlace`, `FirstFit`.
 - **Starter cooler is 6x4 (24 cells).** Box tiers grow to 7x5 (35) and 8x6 (48) in `GearConfig.Boxes`.

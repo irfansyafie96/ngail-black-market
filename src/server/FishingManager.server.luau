@@ -353,11 +353,12 @@ local function startReeling(player: Player, cast: ActiveCast)
 				local weight = rollWeight(caughtFish)
 				local zoneName = FishConfig.ZONE_NAMES[cast.zoneId] or cast.zoneId
 
-				-- Ask InventoryManager to auto-place the fish into the cooler grid.
-				local stored = false
+				-- Ask InventoryManager to hold the fish as a pending catch (manual placement).
+				local pending = false
+				local pendingUid = nil
 				local coolerUsed = 0
 				local coolerMax = 0
-				local invResult = InventoryBridge:Invoke("AddCatch", player, {
+				local invResult = InventoryBridge:Invoke("AddPendingCatch", player, {
 					fishId = caughtFish.id,
 					weight = weight,
 					rarity = caughtFish.rarity,
@@ -365,15 +366,16 @@ local function startReeling(player: Player, cast: ActiveCast)
 					basePrice = caughtFish.value,
 				})
 				if typeof(invResult) == "table" then
-					stored = invResult.stored == true
+					pending = invResult.pending == true
+					pendingUid = if typeof(invResult.uid) == "string" then invResult.uid else nil
 					coolerUsed = tonumber(invResult.coolerUsed) or 0
 					coolerMax = tonumber(invResult.coolerMax) or 0
 				end
 
 				print(string.format(
-					"[Ngail][Fishing] %s caught %s (%s, %s / %s) %.2f kg base price RM %d | cooler %s (%d/%d) | session catches: %d",
+					"[Ngail][Fishing] %s caught %s (%s, %s / %s) %.2f kg base price RM %d | pending cooler placement (%d/%d) | session catches: %d",
 					player.Name, caughtFish.name, caughtFish.rarity, cast.zoneId, zoneName, weight, caughtFish.value,
-					if stored then "stored" else "FULL - released", coolerUsed, coolerMax, session.CaughtCount
+					coolerUsed, coolerMax, session.CaughtCount
 				))
 				ReelResult:FireClient(player, {
 					castId = cast.castId,
@@ -384,7 +386,9 @@ local function startReeling(player: Player, cast: ActiveCast)
 					value = caughtFish.value,
 					zoneId = cast.zoneId,
 					zoneName = zoneName,
-					stored = stored,
+					stored = false,
+					pending = pending,
+					pendingUid = pendingUid,
 					coolerUsed = coolerUsed,
 					coolerMax = coolerMax,
 				})

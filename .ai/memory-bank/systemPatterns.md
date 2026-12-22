@@ -68,11 +68,13 @@ All remotes live under `ReplicatedStorage.Remotes` and are created by `Network.I
 | `CastResult` | RemoteEvent | S->C | - | 1 | `{ ok, reason?, castId? }` |
 | `FishingState` | RemoteEvent | S->C | - | 1 | `{ castId, state, zoneId?, tension?, progress?, danger?, sweetMin?, sweetMax?, biteWindowSeconds? }` |
 | `ReelInput` | RemoteEvent | C->S | 12/s | 1 | `{ castId, action: "hook"\|"hold"\|"release" }` |
-| `ReelResult` | RemoteEvent | S->C | - | 1 | `{ castId, ok, fishId?, rarity?, weight?, value?, zoneId?, zoneName?, stored?, coolerUsed?, coolerMax?, reason? }` |
+| `ReelResult` | RemoteEvent | S->C | - | 1 | `{ castId, ok, fishId?, rarity?, weight?, value?, zoneId?, zoneName?, stored?, pending?, pendingUid?, coolerUsed?, coolerMax?, reason? }` |
 | `RequestInventory` | RemoteEvent | C->S | 2/s | 2 | `{}` |
-| `InventorySync` | RemoteEvent | S->C | - | 2 | `{ gridWidth, gridHeight, used, maxCells, fish: { uid, fishId, weight, rarity, zoneId, basePrice, x, y, rotated } }` |
+| `InventorySync` | RemoteEvent | S->C | - | 2 | `{ gridWidth, gridHeight, used, maxCells, fish: { uid, fishId, weight, rarity, zoneId, basePrice, x, y, rotated }, pending: { uid, fishId, weight, rarity, zoneId, basePrice }? }` |
 | `MoveFish` | RemoteEvent | C->S | 5/s | 2 | `{ uid, x, y, rotated }` |
 | `DiscardFish` | RemoteEvent | C->S | 5/s | 2 | `{ uid }` |
+| `PlacePendingFish` | RemoteEvent | C->S | 5/s | 2 | `{ x, y, rotated }` |
+| `ReleasePendingFish` | RemoteEvent | C->S | 2/s | 2 | `{}` |
 | `SellFishRequest` | RemoteEvent | C->S | 3/s | 3 | `{ uid, marketId }` |
 | `BuyGearRequest` | RemoteEvent | C->S | 2/s | 4 | `{ gearType: "Rod"\|"Box"\|"Caravan", targetTier }` |
 | `GetPlayerData` | RemoteFunction | C->S | 1/s | 5 | request `{}` -> response `{ ok, data }` |

@@ -7,11 +7,14 @@
 	Each StoredFish: uid, fishId, weight, rarity, zoneId, basePrice, x, y, rotated.
 
 	Remotes (see src/shared/Network.luau):
-		RequestInventory (C->S) -> InventorySync full snapshot
-		MoveFish         (C->S) { uid, x, y, rotated } -> validates ownership, bounds, overlap
-		DiscardFish      (C->S) { uid }               -> validates ownership
-	InventorySync is always sent back after a move or discard, so a rejected
+			RequestInventory     (C->S) -> InventorySync full snapshot
+	MoveFish             (C->S) { uid, x, y, rotated } -> validates ownership, bounds, overlap
+	DiscardFish          (C->S) { uid }               -> validates ownership
+	PlacePendingFish     (C->S) { x, y, rotated }     -> places the pending catch
+	ReleasePendingFish   (C->S) {}                    -> releases the pending catch
+	InventorySync is always sent back after a move, discard, place, or release, so a rejected
 	request makes the client snap back to the server state.
+
 
 	FishingManager places catches through the server-only BindableFunction
 	ServerStorage.NgailInventoryBridge:  :Invoke("AddCatch", player, catchData)
@@ -32,6 +35,8 @@ local RequestInventory = Network.Get("RequestInventory") :: RemoteEvent
 local InventorySync = Network.Get("InventorySync") :: RemoteEvent
 local MoveFish = Network.Get("MoveFish") :: RemoteEvent
 local DiscardFish = Network.Get("DiscardFish") :: RemoteEvent
+local PlacePendingFish = Network.Get("PlacePendingFish") :: RemoteEvent
+local ReleasePendingFish = Network.Get("ReleasePendingFish") :: RemoteEvent
 
 local BRIDGE_NAME = "NgailInventoryBridge"
 local STARTER_BOX_TIER = 1
@@ -54,12 +59,22 @@ type Inventory = {
 	fish: { StoredFish },
 }
 
+type PendingCatch = {
+	uid: string,
+	fishId: string,
+	weight: number,
+	rarity: string,
+	zoneId: string,
+	basePrice: number,
+}
+
 type Bucket = {
 	tokens: number,
 	last: number,
 }
 
 local inventories: { [Player]: Inventory } = {}
+local pendingCatches: { [Player]: PendingCatch? } = {}
 local rateBuckets: { [Player]: { [string]: Bucket } } = {}
 
 local function getInventory(player: Player): Inventory
@@ -162,53 +177,114 @@ local function sendSync(player: Player, inv: Inventory)
 		}
 	end
 
+	local pending = pendingCatches[player]
+	local pendingPayload = nil
+	if pending then
+		pendingPayload = {
+			uid = pending.uid,
+			fishId = pending.fishId,
+			weight = pending.weight,
+			rarity = pending.rarity,
+			zoneId = pending.zoneId,
+			basePrice = pending.basePrice,
+		}
+	end
+
 	InventorySync:FireClient(player, {
 		gridWidth = gridWidth,
 		gridHeight = gridHeight,
 		used = countUsedCells(inv),
 		maxCells = gridWidth * gridHeight,
 		fish = fishPayload,
+		pending = pendingPayload,
 	})
 end
 
--- Creates a fish record and auto-places it with first-fit. Returns stored/used/max.
-local function addCatch(player: Player, data: any): { [string]: any }
+-- Holds a newly caught fish as a pending catch instead of auto-placing it.
+-- Returns pending/used/max. The fish is not counted in used until placed.
+local function addPendingCatch(player: Player, data: any): { [string]: any }
 	local inv = getInventory(player)
 	local gridWidth, gridHeight = getGrid(inv)
 	local maxCells = gridWidth * gridHeight
 	local used = countUsedCells(inv)
 
 	if typeof(data) ~= "table" or typeof(data.fishId) ~= "string" then
-		return { stored = false, coolerUsed = used, coolerMax = maxCells }
+		return { stored = false, pending = false, coolerUsed = used, coolerMax = maxCells }
 	end
 	local cfg = FishConfig.Get(data.fishId)
 	if not cfg then
-		return { stored = false, coolerUsed = used, coolerMax = maxCells }
-	end
-
-	local occupied = buildOccupancy(inv)
-	local x, y, rotated = GridUtils.FirstFit(cfg.width, cfg.height, gridWidth, gridHeight, occupied)
-	if x == nil or y == nil then
-		return { stored = false, coolerUsed = used, coolerMax = maxCells }
+		return { stored = false, pending = false, coolerUsed = used, coolerMax = maxCells }
 	end
 
 	inv.nextUid += 1
-	local fish: StoredFish = {
-		uid = "f" .. tostring(inv.nextUid),
+	local pending: PendingCatch = {
+		uid = "p" .. tostring(inv.nextUid),
 		fishId = cfg.id,
 		weight = tonumber(data.weight) or 0,
 		rarity = if typeof(data.rarity) == "string" then data.rarity else cfg.rarity,
 		zoneId = if typeof(data.zoneId) == "string" then data.zoneId else cfg.zone,
 		basePrice = tonumber(data.basePrice) or cfg.value,
-		x = x :: number,
-		y = y :: number,
-		rotated = rotated == true,
+	}
+	pendingCatches[player] = pending
+
+	sendSync(player, inv)
+	return { stored = false, pending = true, coolerUsed = used, coolerMax = maxCells, uid = pending.uid }
+end
+
+-- Places the pending catch into the grid. Returns true when placed.
+local function tryPlacePendingFish(player: Player, payload: any): boolean
+	local pending = pendingCatches[player]
+	if not pending then
+		return false
+	end
+	if typeof(payload) ~= "table" then
+		return false
+	end
+	local x, y, rotated = payload.x, payload.y, payload.rotated
+	if typeof(x) ~= "number" or typeof(y) ~= "number" or typeof(rotated) ~= "boolean" then
+		return false
+	end
+	if x ~= x or y ~= y or x == math.huge or y == math.huge or x == -math.huge or y == -math.huge then
+		return false
+	end
+	if math.floor(x) ~= x or math.floor(y) ~= y then
+		return false
+	end
+
+	local inv = getInventory(player)
+	local cfg = FishConfig.Get(pending.fishId)
+	if not cfg then
+		return false
+	end
+	local gridWidth, gridHeight = getGrid(inv)
+	local occupied = buildOccupancy(inv)
+	if not GridUtils.CanPlace(x, y, cfg.width, cfg.height, rotated, gridWidth, gridHeight, occupied) then
+		return false
+	end
+
+	local fish: StoredFish = {
+		uid = pending.uid,
+		fishId = pending.fishId,
+		weight = pending.weight,
+		rarity = pending.rarity,
+		zoneId = pending.zoneId,
+		basePrice = pending.basePrice,
+		x = x,
+		y = y,
+		rotated = rotated,
 	}
 	table.insert(inv.fish, fish)
+	pendingCatches[player] = nil
+	return true
+end
 
-	used = countUsedCells(inv)
-	sendSync(player, inv)
-	return { stored = true, coolerUsed = used, coolerMax = maxCells, uid = fish.uid }
+-- Releases the pending catch without storing it.
+local function releasePendingFish(player: Player): boolean
+	if not pendingCatches[player] then
+		return false
+	end
+	pendingCatches[player] = nil
+	return true
 end
 
 -- Validates and applies a move. Returns true when the fish was moved.
@@ -292,22 +368,44 @@ DiscardFish.OnServerEvent:Connect(function(player: Player, payload: any)
 	sendSync(player, inv)
 end)
 
+PlacePendingFish.OnServerEvent:Connect(function(player: Player, payload: any)
+	if not allowRequest(player, "PlacePendingFish") then
+		return
+	end
+	local inv = getInventory(player)
+	local placed = tryPlacePendingFish(player, payload)
+	if placed then
+		-- keep pending cleared
+	end
+	sendSync(player, inv)
+end)
+
+ReleasePendingFish.OnServerEvent:Connect(function(player: Player, _payload: any)
+	if not allowRequest(player, "ReleasePendingFish") then
+		return
+	end
+	local inv = getInventory(player)
+	releasePendingFish(player)
+	sendSync(player, inv)
+end)
+
 Players.PlayerRemoving:Connect(function(player: Player)
 	inventories[player] = nil
+	pendingCatches[player] = nil
 	rateBuckets[player] = nil
 end)
 
 -- Server-only bridge so FishingManager (a separate Script) can store catches.
 local bridge = Instance.new("BindableFunction")
 bridge.Name = BRIDGE_NAME
-bridge.OnInvoke = function(method: any, player: any, data: any)
-	if method ~= "AddCatch" then
+	bridge.OnInvoke = function(method: any, player: any, data: any)
+	if method ~= "AddPendingCatch" then
 		return nil
 	end
 	if typeof(player) ~= "Instance" or not player:IsA("Player") then
 		return nil
 	end
-	return addCatch(player, data)
+	return addPendingCatch(player, data)
 end
 bridge.Parent = ServerStorage
 

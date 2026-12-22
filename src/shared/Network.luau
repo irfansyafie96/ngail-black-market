@@ -53,7 +53,7 @@ Network.Remotes = {
 		className = "RemoteEvent",
 		direction = "ServerToClient",
 		phase = 1,
-		requestType = "{ castId: number, ok: boolean, fishId: string?, rarity: string?, weight: number?, value: number?, zoneId: string?, zoneName: string?, stored: boolean?, coolerUsed: number?, coolerMax: number?, reason: string? }",
+		requestType = "{ castId: number, ok: boolean, fishId: string?, rarity: string?, weight: number?, value: number?, zoneId: string?, zoneName: string?, stored: boolean?, pending: boolean?, pendingUid: string?, coolerUsed: number?, coolerMax: number?, reason: string? }",
 		notes = "Final result of a cast. reason codes: MissedBite, LineSnapped, Escaped, Cancelled. weight is rolled server-side from FishConfig minWeight/maxWeight; value is the fish base price in Ringgit (RM). zoneId/zoneName let the Catch Card show the zone display name. On a catch, stored is true when InventoryManager placed the fish in the cooler; coolerUsed/coolerMax are occupied cells and total cooler cells. When stored is false the fish is released.",
 	},
 
@@ -88,6 +88,22 @@ Network.Remotes = {
 		phase = 2,
 		requestType = "{ uid: string }",
 		notes = "Removes one fish from the caller's cooler. Server validates ownership.",
+	},
+	PlacePendingFish = {
+		className = "RemoteEvent",
+		direction = "ClientToServer",
+		rateLimitPerSecond = 5,
+		phase = 2,
+		requestType = "{ x: number, y: number, rotated: boolean }",
+		notes = "Places the caller's pending catch into the cooler at x, y. Server validates bounds and overlap, then clears the pending catch.",
+	},
+	ReleasePendingFish = {
+		className = "RemoteEvent",
+		direction = "ClientToServer",
+		rateLimitPerSecond = 2,
+		phase = 2,
+		requestType = "{}",
+		notes = "Releases the caller's pending catch without storing it.",
 	},
 
 	-- Phase 3: market

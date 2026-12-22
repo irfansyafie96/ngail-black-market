@@ -35,6 +35,7 @@ local CastResult = Network.Get("CastResult")
 local FishingState = Network.Get("FishingState")
 local ReelInput = Network.Get("ReelInput")
 local ReelResult = Network.Get("ReelResult")
+local ReleasePendingFish = Network.Get("ReleasePendingFish")
 
 -- Colors
 local GOLD = Color3.fromRGB(232, 190, 80)
@@ -613,23 +614,41 @@ local cardStored = create("TextLabel", {
 	Parent = catchCard,
 })
 
--- OK button (Theme A): dark slate with an aged brass border.
-local cardOkButton = create("TextButton", {
-	Name = "OK",
+-- STORE / RELEASE buttons (Theme A).
+local cardStoreButton = create("TextButton", {
+	Name = "Store",
 	AnchorPoint = Vector2.new(1, 0),
-	Position = UDim2.new(1, -14, 0, 123),
-	Size = UDim2.new(0, 76, 0, 27),
+	Position = UDim2.new(1, -108, 0, 123),
+	Size = UDim2.new(0, 84, 0, 27),
 	BackgroundColor3 = NOIR_CHARCOAL,
 	BorderSizePixel = 0,
 	AutoButtonColor = true,
 	Font = Enum.Font.GothamBold,
-	TextSize = 16,
+	TextSize = 13,
 	TextColor3 = CREAM_AMBER,
-	Text = "OK",
+	Text = "STORE",
 	Parent = catchCard,
 }, {
 	create("UICorner", { CornerRadius = UDim.new(0, 4) }),
 	create("UIStroke", { Color = BRASS, Thickness = 1.5, Transparency = 0.1 }),
+})
+
+local cardReleaseButton = create("TextButton", {
+	Name = "Release",
+	AnchorPoint = Vector2.new(1, 0),
+	Position = UDim2.new(1, -14, 0, 123),
+	Size = UDim2.new(0, 84, 0, 27),
+	BackgroundColor3 = DANGER_RUST,
+	BorderSizePixel = 0,
+	AutoButtonColor = true,
+	Font = Enum.Font.GothamBold,
+	TextSize = 13,
+	TextColor3 = CREAM_AMBER,
+	Text = "RELEASE",
+	Parent = catchCard,
+}, {
+	create("UICorner", { CornerRadius = UDim.new(0, 4) }),
+	create("UIStroke", { Color = BRASS, Thickness = 1.5, Transparency = 0.25 }),
 })
 
 ------------------------------------------------------------------------
@@ -821,6 +840,7 @@ local function showCatchCard(
 	zoneId: any,
 	zoneName: any,
 	stored: any,
+	pending: any,
 	coolerUsed: any,
 	coolerMax: any
 )
@@ -849,7 +869,10 @@ local function showCatchCard(
 	cardWeight.Text = string.format("Weight  %.2f kg", weight)
 	cardPrice.Text = string.format("Base price  RM %d", math.floor(basePrice + 0.5))
 
-	if stored == true then
+	if pending == true then
+		cardStored.Text = string.format("Pending in Cooler (%d/%d)", math.floor(tonumber(coolerUsed) or 0), math.floor(tonumber(coolerMax) or 0))
+		cardStored.TextColor3 = CREAM_AMBER
+	elseif stored == true then
 		cardStored.Text = string.format("Stored in Cooler (%d/%d)", math.floor(tonumber(coolerUsed) or 0), math.floor(tonumber(coolerMax) or 0))
 		cardStored.TextColor3 = TEAL_BRIGHT
 	else
@@ -867,10 +890,20 @@ local function showCatchCard(
 	):Play()
 end
 
-cardOkButton.Activated:Connect(function()
-	if canDismissCatchCard() then
-		hideCatchCard()
+cardStoreButton.Activated:Connect(function()
+	if not canDismissCatchCard() then
+		return
 	end
+	playerGui:SetAttribute("OpenCoolerRequest", (playerGui:GetAttribute("OpenCoolerRequest") or 0) + 1)
+	hideCatchCard()
+end)
+
+cardReleaseButton.Activated:Connect(function()
+	if not canDismissCatchCard() then
+		return
+	end
+	ReleasePendingFish:FireServer({})
+	hideCatchCard()
 end)
 
 catchCard.Activated:Connect(function()
@@ -1349,6 +1382,7 @@ ReelResult.OnClientEvent:Connect(function(payload: any)
 			payload.zoneId,
 			payload.zoneName,
 			payload.stored,
+			payload.pending,
 			payload.coolerUsed,
 			payload.coolerMax
 		)
