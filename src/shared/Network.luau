@@ -53,26 +53,41 @@ Network.Remotes = {
 		className = "RemoteEvent",
 		direction = "ServerToClient",
 		phase = 1,
-		requestType = "{ castId: number, ok: boolean, fishId: string?, rarity: string?, weight: number?, value: number?, zoneId: string?, zoneName: string?, reason: string? }",
-		notes = "Final result of a cast. reason codes: MissedBite, LineSnapped, Escaped, Cancelled. weight is rolled server-side from FishConfig minWeight/maxWeight; value is the fish base price in Ringgit (RM). zoneId/zoneName let the Catch Card show the zone display name.",
+		requestType = "{ castId: number, ok: boolean, fishId: string?, rarity: string?, weight: number?, value: number?, zoneId: string?, zoneName: string?, stored: boolean?, coolerUsed: number?, coolerMax: number?, reason: string? }",
+		notes = "Final result of a cast. reason codes: MissedBite, LineSnapped, Escaped, Cancelled. weight is rolled server-side from FishConfig minWeight/maxWeight; value is the fish base price in Ringgit (RM). zoneId/zoneName let the Catch Card show the zone display name. On a catch, stored is true when InventoryManager placed the fish in the cooler; coolerUsed/coolerMax are occupied cells and total cooler cells. When stored is false the fish is released.",
 	},
 
-	-- Phase 2: cooler grid placement
-	PlaceFishRequest = {
+	-- Phase 2: cooler grid inventory
+	RequestInventory = {
+		className = "RemoteEvent",
+		direction = "ClientToServer",
+		rateLimitPerSecond = 2,
+		phase = 2,
+		requestType = "{}",
+		notes = "Client asks for a fresh cooler snapshot after joining. Server replies with InventorySync.",
+	},
+	InventorySync = {
+		className = "RemoteEvent",
+		direction = "ServerToClient",
+		phase = 2,
+		requestType = "{ gridWidth: number, gridHeight: number, used: number, maxCells: number, fish: { { uid: string, fishId: string, weight: number, rarity: string, zoneId: string, basePrice: number, x: number, y: number, rotated: boolean } } }",
+		notes = "Full cooler snapshot. Sent after every accepted change, and after a rejected MoveFish/DiscardFish so the client corrects stale state.",
+	},
+	MoveFish = {
 		className = "RemoteEvent",
 		direction = "ClientToServer",
 		rateLimitPerSecond = 5,
 		phase = 2,
-		requestType = "{ uid: string, gridX: number, gridY: number, rotation: number }",
-		notes = "rotation is 0/90/180/270. Server checks bounds, overlap, and box grid size.",
+		requestType = "{ uid: string, x: number, y: number, rotated: boolean }",
+		notes = "rotation is a boolean (swaps width and height). Server checks ownership, integer bounds, overlap against other fish, and the equipped box grid.",
 	},
-	RemoveFishRequest = {
+	DiscardFish = {
 		className = "RemoteEvent",
 		direction = "ClientToServer",
 		rateLimitPerSecond = 5,
 		phase = 2,
 		requestType = "{ uid: string }",
-		notes = "Removes a fish from the cooler grid (server validates ownership).",
+		notes = "Removes one fish from the caller's cooler. Server validates ownership.",
 	},
 
 	-- Phase 3: market

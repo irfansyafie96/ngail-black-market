@@ -10,8 +10,10 @@
 		ZoneId ("KolamParit", "SungaiDalam", ...). The server checks that the
 		client's aim point is inside a tagged zone part and within rod reach.
 
-	Phase 1 is temporary: there is no DataStore and no cooler grid yet.
-	Each player gets a session table with RodTier = 1 and CaughtCount.
+	Phase 1 is temporary: there is no DataStore yet. Each player gets a
+	session table with RodTier = 1 and CaughtCount. Caught fish are placed
+	into the in-memory cooler by InventoryManager through the server-only
+	BindableFunction ServerStorage.NgailInventoryBridge.
 	Server-only test hook: during Play, run in the Server command bar:
 		game.Players["YourName"]:SetAttribute("DevRodTier", 2)
 	This raises the temporary rod tier for that session (never sent from client logic).
@@ -20,6 +22,7 @@
 local CollectionService = game:GetService("CollectionService")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local ServerStorage = game:GetService("ServerStorage")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Network = require(Shared:WaitForChild("Network"))
@@ -31,6 +34,9 @@ local CastResult = Network.Get("CastResult") :: RemoteEvent
 local FishingState = Network.Get("FishingState") :: RemoteEvent
 local ReelInput = Network.Get("ReelInput") :: RemoteEvent
 local ReelResult = Network.Get("ReelResult") :: RemoteEvent
+
+-- Created by InventoryManager.server.luau (waits for it at startup).
+local InventoryBridge = ServerStorage:WaitForChild("NgailInventoryBridge") :: BindableFunction
 
 -- Tuning constants (Phase 1 greybox balance).
 local CAST_DURATION = 0.65
@@ -346,9 +352,28 @@ local function startReeling(player: Player, cast: ActiveCast)
 				local caughtFish = cast.fish
 				local weight = rollWeight(caughtFish)
 				local zoneName = FishConfig.ZONE_NAMES[cast.zoneId] or cast.zoneId
+
+				-- Ask InventoryManager to auto-place the fish into the cooler grid.
+				local stored = false
+				local coolerUsed = 0
+				local coolerMax = 0
+				local invResult = InventoryBridge:Invoke("AddCatch", player, {
+					fishId = caughtFish.id,
+					weight = weight,
+					rarity = caughtFish.rarity,
+					zoneId = cast.zoneId,
+					basePrice = caughtFish.value,
+				})
+				if typeof(invResult) == "table" then
+					stored = invResult.stored == true
+					coolerUsed = tonumber(invResult.coolerUsed) or 0
+					coolerMax = tonumber(invResult.coolerMax) or 0
+				end
+
 				print(string.format(
-					"[Ngail][Fishing] %s caught %s (%s, %s / %s) %.2f kg base price RM %d | session catches: %d",
-					player.Name, caughtFish.name, caughtFish.rarity, cast.zoneId, zoneName, weight, caughtFish.value, session.CaughtCount
+					"[Ngail][Fishing] %s caught %s (%s, %s / %s) %.2f kg base price RM %d | cooler %s (%d/%d) | session catches: %d",
+					player.Name, caughtFish.name, caughtFish.rarity, cast.zoneId, zoneName, weight, caughtFish.value,
+					if stored then "stored" else "FULL - released", coolerUsed, coolerMax, session.CaughtCount
 				))
 				ReelResult:FireClient(player, {
 					castId = cast.castId,
@@ -359,6 +384,9 @@ local function startReeling(player: Player, cast: ActiveCast)
 					value = caughtFish.value,
 					zoneId = cast.zoneId,
 					zoneName = zoneName,
+					stored = stored,
+					coolerUsed = coolerUsed,
+					coolerMax = coolerMax,
 				})
 				return
 			end
