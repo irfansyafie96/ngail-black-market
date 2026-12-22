@@ -7,8 +7,10 @@ local expectedSizes = {
 	ikan_keli = { 1, 2 },
 	ikan_baung = { 2, 2 },
 	ikan_toman = { 1, 3 },
+	ikan_patin = { 2, 2 },
+	ikan_kelah = { 2, 3 },
 }
-check(#FishConfig.fish == 5, "five fish remain")
+check(#FishConfig.fish == 7, "seven fish remain")
 for _, fish in ipairs(FishConfig.fish) do
 	local expected = expectedSizes[fish.id]
 	check(expected ~= nil, "known fish id " .. tostring(fish.id))

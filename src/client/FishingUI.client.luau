@@ -23,7 +23,18 @@ local UserInputService = game:GetService("UserInputService")
 local Workspace = game:GetService("Workspace")
 
 local player = Players.LocalPlayer
+player.CameraMinZoomDistance = 8
+player.CameraMaxZoomDistance = 24
 local playerGui = player:WaitForChild("PlayerGui")
+
+local activeSlot = 1
+local bombsCount = 0
+local poisonsCount = 0
+local function refreshActiveSlot()
+	local v = playerGui:GetAttribute("ActiveHotbarSlot")
+	if typeof(v) == "number" then activeSlot = v else activeSlot = 1 end
+end
+refreshActiveSlot()
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Network = require(Shared:WaitForChild("Network"))
@@ -31,6 +42,26 @@ local FishConfig = require(Shared:WaitForChild("FishConfig"))
 local GearConfig = require(Shared:WaitForChild("GearConfig"))
 
 local CastRequest = Network.Get("CastRequest")
+local UseBombRequest = Network.Get("UseBombRequest")
+local UsePoisonRequest = Network.Get("UsePoisonRequest")
+local ZoneEffectChanged = Network.Get("ZoneEffectChanged")
+local ConsumableResult = Network.Get("ConsumableResult")
+local InventorySync = Network.Get("InventorySync")
+local RequestInventory = Network.Get("RequestInventory")
+
+-- Track consumable counts for hotbar warnings.
+InventorySync.OnClientEvent:Connect(function(payload: any)
+	if typeof(payload) ~= "table" then
+		return
+	end
+	bombsCount = tonumber(payload.bombs) or bombsCount
+	poisonsCount = tonumber(payload.poisons) or poisonsCount
+end)
+
+-- Ask for an initial snapshot so counts are populated.
+task.defer(function()
+	RequestInventory:FireServer({})
+end)
 local CastResult = Network.Get("CastResult")
 local FishingState = Network.Get("FishingState")
 local ReelInput = Network.Get("ReelInput")
@@ -53,6 +84,7 @@ local TEAL = Color3.fromRGB(62, 128, 126)
 local TEAL_BRIGHT = Color3.fromRGB(92, 168, 158)
 local CREAM_AMBER = Color3.fromRGB(255, 226, 166)
 local DANGER_RUST = Color3.fromRGB(170, 62, 52)
+local TOXIC_GREEN = Color3.fromRGB(70, 214, 96)
 
 local REASON_TEXT: { [string]: string } = {
 	Cooldown = "Slow down.",
@@ -139,6 +171,34 @@ local toastLabel = create("TextLabel", {
 	TextWrapped = true,
 	Text = "",
 	Parent = toastFrame,
+})
+
+-- Kolam status banner (poisoned / toxic water)
+local zoneBanner = create("Frame", {
+	Name = "ZoneStatusBanner",
+	AnchorPoint = Vector2.new(0.5, 0),
+	Position = UDim2.new(0.5, 0, 0, 120),
+	Size = UDim2.new(0, 320, 0, 28),
+	BackgroundColor3 = Color3.fromRGB(12, 34, 18),
+	BackgroundTransparency = 0.12,
+	BorderSizePixel = 0,
+	Visible = false,
+	Parent = screenGui,
+}, {
+	create("UICorner", { CornerRadius = UDim.new(0, 8) }),
+	create("UIStroke", { Color = TOXIC_GREEN, Thickness = 1.5, Transparency = 0.25 }),
+})
+
+local zoneBannerLabel = create("TextLabel", {
+	Name = "Text",
+	BackgroundTransparency = 1,
+	Position = UDim2.new(0, 8, 0, 0),
+	Size = UDim2.new(1, -16, 1, 0),
+	Font = Enum.Font.GothamBold,
+	TextSize = 13,
+	TextColor3 = Color3.fromRGB(170, 255, 190),
+	Text = "",
+	Parent = zoneBanner,
 })
 
 -- Cast arc bar (top center)
@@ -659,6 +719,22 @@ local CAST_COOLDOWN = 1.2
 local CATCH_CARD_INPUT_GUARD = 0.35
 
 local status = "Idle" -- Idle | Casting | Waiting | Bite | Reeling
+
+playerGui:GetAttributeChangedSignal("ActiveHotbarSlot"):Connect(function()
+	refreshActiveSlot()
+	if status == "Idle" then
+		if activeSlot == 2 then
+			actionButton.Text = "THROW BOMB"
+			actionButton.TextSize = 18
+		elseif activeSlot == 3 then
+			actionButton.Text = "USE POISON"
+			actionButton.TextSize = 18
+		else
+			actionButton.Text = "CAST"
+			actionButton.TextSize = 24
+		end
+	end
+end)
 local currentCastId: number? = nil
 local castPending = false
 local inputHeld = false
@@ -842,7 +918,8 @@ local function showCatchCard(
 	stored: any,
 	pending: any,
 	coolerUsed: any,
-	coolerMax: any
+	coolerMax: any,
+	isMutated: any
 )
 	local fish = FishConfig.Get(tostring(fishId))
 	local rarityName = (fish and fish.rarity) or (typeof(rarity) == "string" and rarity) or "Common"
@@ -858,7 +935,8 @@ local function showCatchCard(
 	cardBody.BackgroundColor3 = fishColor
 	cardTail.BackgroundColor3 = fishColor
 	cardIconStroke.Color = rarityColor
-	cardName.Text = (fish and fish.name) or tostring(fishId)
+	local mutatedPrefix = if isMutated == true then "[Mutated] " else ""
+	cardName.Text = mutatedPrefix .. ((fish and fish.name) or tostring(fishId))
 	cardBadge.BackgroundColor3 = rarityColor
 	cardBadgeLabel.Text = string.upper(rarityName)
 	local badgeWidth = #rarityName * 9 + 20
@@ -947,8 +1025,16 @@ local function setStatus(newStatus: string)
 	actionButton.TextColor3 = CREAM_AMBER
 	if newStatus == "Idle" then
 		removeFishingVisuals()
-		actionButton.Text = "CAST"
-		actionButton.TextSize = 24
+		if activeSlot == 2 then
+			actionButton.Text = "THROW BOMB"
+			actionButton.TextSize = 18
+		elseif activeSlot == 3 then
+			actionButton.Text = "USE POISON"
+			actionButton.TextSize = 18
+		else
+			actionButton.Text = "CAST"
+			actionButton.TextSize = 24
+		end
 		actionButton.BackgroundColor3 = NOIR_CHARCOAL
 	elseif newStatus == "Casting" then
 		hideCatchCard()
@@ -1234,6 +1320,41 @@ local function tryCast()
 	CastRequest:FireServer({ zoneId = zoneId or "", aimPoint = aimPoint })
 end
 
+local function isNearStallForE(): boolean
+	local character = player.Character
+	local root = character and character:FindFirstChild("HumanoidRootPart")
+	if not (root and root:IsA("BasePart")) then
+		return false
+	end
+	for _, name in ipairs({ "PasarIkan", "BlackMarketNPC" }) do
+		local stall = Workspace:FindFirstChild(name)
+		if stall and stall:IsA("BasePart") then
+			-- Match the prompt's own activation range (20 studs by default)
+			-- instead of a wider hard-coded radius that blocks E near the pond.
+			local prompt = stall:FindFirstChildOfClass("ProximityPrompt")
+			local range = if prompt then prompt.MaxActivationDistance else 20
+			if (root.Position - stall.Position).Magnitude <= range then
+				return true
+			end
+		end
+	end
+	return false
+end
+
+local function isNearKolam(): boolean
+	local character = player.Character
+	local root = character and character:FindFirstChild("HumanoidRootPart")
+	if not (root and root:IsA("BasePart")) then
+		return false
+	end
+	for _, part in ipairs(CollectionService:GetTagged("FishingZone")) do
+		if part:IsA("BasePart") and (root.Position - part.Position).Magnitude <= 25 then
+			return true
+		end
+	end
+	return false
+end
+
 local function onPressDown()
 	if requireRelease then
 		return
@@ -1241,8 +1362,39 @@ local function onPressDown()
 	if playerGui:GetAttribute("CoolerOpen") == true then
 		return
 	end
+	if playerGui:GetAttribute("BarterOpen") == true then
+		return
+	end
 	inputHeld = true
-	if status == "Idle" then
+	if activeSlot == 2 and status == "Idle" then
+		if bombsCount <= 0 then
+			showToast("No Bombs — trade at the Black Market first!", RED, 1.8)
+			inputHeld = false
+			return
+		end
+		if not isNearKolam() then
+			showToast("Move closer to a kolam and face it.", RED, 1.8)
+			inputHeld = false
+			return
+		end
+		UseBombRequest:FireServer({})
+		inputHeld = false
+		return
+	elseif activeSlot == 3 and status == "Idle" then
+		if poisonsCount <= 0 then
+			showToast("No Poison — trade at the Black Market first!", RED, 1.8)
+			inputHeld = false
+			return
+		end
+		if not isNearKolam() then
+			showToast("Move closer to a kolam and face it.", RED, 1.8)
+			inputHeld = false
+			return
+		end
+		UsePoisonRequest:FireServer({})
+		inputHeld = false
+		return
+	elseif status == "Idle" then
 		tryCast()
 	elseif status == "Bite" then
 		sendAction("hook")
@@ -1262,16 +1414,12 @@ end
 actionButton.MouseButton1Down:Connect(onPressDown)
 actionButton.MouseButton1Up:Connect(onPressUp)
 
--- Returns true if the mouse is over any UI button (so the click is not also
+-- Returns true if the mouse is over any UI element (so a click there is never
 -- treated as a fishing press).
-local function isHoveringGuiButton(): boolean
+local function isHoveringAnyGui(): boolean
 	local location = UserInputService:GetMouseLocation()
-	for _, guiObject in ipairs(playerGui:GetGuiObjectsAtPosition(location.X, location.Y)) do
-		if guiObject:IsA("GuiButton") then
-			return true
-		end
-	end
-	return false
+	local objects = playerGui:GetGuiObjectsAtPosition(location.X, location.Y)
+	return #objects > 0
 end
 
 UserInputService.InputBegan:Connect(function(input: InputObject, gameProcessed: boolean)
@@ -1279,19 +1427,26 @@ UserInputService.InputBegan:Connect(function(input: InputObject, gameProcessed: 
 	if gameProcessed then
 		return
 	end
-	if input.UserInputType == Enum.UserInputType.MouseButton1 then
-		if isHoveringGuiButton() then
+	-- Casting only starts from the CAST button. World clicks and stray input
+	-- never start a cast.
+	if input.KeyCode == Enum.KeyCode.E then
+		if catchCard.Visible and canDismissCatchCard() then
+			hideCatchCard()
+			return
+		end
+		-- Stall prompts take priority when nearby.
+		if isNearStallForE() then
+			return
+		end
+		-- Block casting while any modal is open.
+		if playerGui:GetAttribute("CoolerOpen") == true then
+			return
+		end
+		if playerGui:GetAttribute("BarterOpen") == true then
 			return
 		end
 		onPressDown()
-	elseif input.KeyCode == Enum.KeyCode.E then
-		if catchCard.Visible then
-			if canDismissCatchCard() then
-				hideCatchCard()
-			end
-			return
-		end
-		onPressDown()
+		return
 	end
 end)
 
@@ -1384,7 +1539,8 @@ ReelResult.OnClientEvent:Connect(function(payload: any)
 			payload.stored,
 			payload.pending,
 			payload.coolerUsed,
-			payload.coolerMax
+			payload.coolerMax,
+			payload.isMutated
 		)
 	else
 		hideCatchCard()
@@ -1407,10 +1563,128 @@ ReelResult.OnClientEvent:Connect(function(payload: any)
 	actionButton.TextColor3 = Color3.fromRGB(170, 170, 160)
 	task.delay(CAST_COOLDOWN, function()
 		if status == "Idle" then
-			actionButton.Text = "CAST"
-			actionButton.TextSize = 24
+			if activeSlot == 2 then
+				actionButton.Text = "THROW BOMB"
+				actionButton.TextSize = 18
+			elseif activeSlot == 3 then
+				actionButton.Text = "USE POISON"
+				actionButton.TextSize = 18
+			else
+				actionButton.Text = "CAST"
+				actionButton.TextSize = 24
+			end
 			actionButton.BackgroundColor3 = NOIR_CHARCOAL
 			actionButton.TextColor3 = CREAM_AMBER
 		end
 	end)
+end)
+
+------------------------------------------------------------------------
+-- Kolam effect feedback: poison tint/banner + bomb cooldown toast
+------------------------------------------------------------------------
+local poisonOriginalColors: { [BasePart]: Color3 } = {}
+local poisonTintTokens: { [BasePart]: number } = {}
+local zoneBannerToken = 0
+
+local function zoneNameFor(zoneId: any, zoneName: any): string
+	if typeof(zoneName) == "string" and zoneName ~= "" then
+		return zoneName
+	end
+	if typeof(zoneId) == "string" then
+		return FishConfig.ZONE_NAMES[zoneId] or zoneId
+	end
+	return "Kolam"
+end
+
+local function findZoneParts(zoneId: string): { BasePart }
+	local parts = {}
+	for _, part in ipairs(CollectionService:GetTagged("FishingZone")) do
+		if part:IsA("BasePart") and part:GetAttribute("ZoneId") == zoneId then
+			table.insert(parts, part)
+		end
+	end
+	return parts
+end
+
+local function clearPoisonTint(part: BasePart)
+	local original = poisonOriginalColors[part]
+	if original ~= nil then
+		if part.Parent then
+			part.Color = original
+		end
+		poisonOriginalColors[part] = nil
+	end
+	poisonTintTokens[part] = nil
+end
+
+local function applyPoisonTint(part: BasePart, duration: number)
+	if poisonOriginalColors[part] == nil then
+		poisonOriginalColors[part] = part.Color
+	end
+	part.Color = TOXIC_GREEN
+	local token = (poisonTintTokens[part] or 0) + 1
+	poisonTintTokens[part] = token
+	task.delay(math.max(duration, 0), function()
+		if poisonTintTokens[part] == token then
+			clearPoisonTint(part)
+		end
+	end)
+end
+
+local function showPoisonBanner(zoneName: string, duration: number)
+	zoneBannerToken += 1
+	local token = zoneBannerToken
+	local endsAt = os.clock() + math.max(duration, 0)
+	local function refresh()
+		if token ~= zoneBannerToken then
+			return
+		end
+		local remaining = math.max(0, math.ceil(endsAt - os.clock()))
+		if remaining <= 0 then
+			zoneBanner.Visible = false
+			return
+		end
+		zoneBannerLabel.Text = string.format("TOXIC — %s poisoned (%ds)", zoneName, remaining)
+		zoneBanner.Visible = true
+		task.delay(0.5, refresh)
+	end
+	refresh()
+end
+
+ZoneEffectChanged.OnClientEvent:Connect(function(payload: any)
+	if typeof(payload) ~= "table" then
+		return
+	end
+	local zoneId = payload.zoneId
+	if typeof(zoneId) ~= "string" then
+		return
+	end
+	if payload.effect == "poison" then
+		local duration = tonumber(payload.duration) or 45
+		for _, part in ipairs(findZoneParts(zoneId)) do
+			applyPoisonTint(part, duration)
+		end
+		showPoisonBanner(zoneNameFor(zoneId, payload.zoneName), duration)
+	elseif payload.effect == "clear" then
+		for _, part in ipairs(findZoneParts(zoneId)) do
+			clearPoisonTint(part)
+		end
+	end
+end)
+
+ConsumableResult.OnClientEvent:Connect(function(payload: any)
+	if typeof(payload) ~= "table" or payload.ok == true then
+		return
+	end
+	local zoneName = zoneNameFor(payload.zoneId, payload.zoneName)
+	local remaining = math.max(1, math.ceil(tonumber(payload.remainingSeconds) or 0))
+	if payload.reason == "Cooldown" then
+		showToast(string.format("%s on bomb cooldown (%ds)", zoneName, remaining), RED, 2.4)
+	elseif payload.reason == "AlreadyPoisoned" then
+		showToast(string.format("%s is already poisoned (%ds)", zoneName, remaining), RED, 2.4)
+	elseif payload.reason == "NoBombs" then
+		showToast("No Bombs — trade at the Black Market first!", RED, 1.8)
+	elseif payload.reason == "NoPoisons" then
+		showToast("No Poison — trade at the Black Market first!", RED, 1.8)
+	end
 end)

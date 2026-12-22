@@ -2,7 +2,7 @@
 
 ## Architecture
 - **Server-authoritative.** Client sends intents; server validates and replies with results. Never trust client `Cash`, catch results, grid coordinates, or prices.
-- **Shared.** Config and remote definitions are required by both sides from `ReplicatedStorage.Shared` (Rojo `src/shared`).
+- **Shared.** Config, remote definitions, and pure helpers are required by both sides from `ReplicatedStorage.Shared` (Rojo `src/shared`): `FishConfig`, `GearConfig`, `Network`, `GridUtils`, `EconomyUtils`, `BarterUtils`, `MarketUtils`, `KolamStateUtils`.
 - **Server** (`ServerScriptService.Server`, `src/server`):
   - `Bootstrap` — calls `Network.Init()` at startup.
   	  - `FishingManager` — Phase 1 fishing state machine, zone detection, rod access, fish roll, session counters.
@@ -37,23 +37,20 @@
 
 ## PlayerData schema (planned, defaultData — Phase 5)
 ```lua
+-- Persisted shape (InventoryManager.defaultPlayerData / reconcilePlayerData):
 {
-    schemaVersion = 1,
     Cash = 0,                    -- integer >= 0
-    OwnedRodTier = 1,
-    OwnedBoxTier = 1,
-    OwnedCaravanTier = 1,
-    EquippedRodTier = 1,
-    EquippedBoxTier = 1,
-    EquippedCaravanTier = 1,
-    NextUid = 1,                 -- server-side counter for fish uids
-    Cooler = {                   -- only what fits in the equipped box grid
-        -- { uid = "f1", fishId = "ikan_sepat", x = 0, y = 0, rotation = 90 }
+    Bombs = 0,                   -- consumable count (default 0)
+    Poisons = 0,                 -- consumable count (default 0)
+    boxTier = 1,                 -- equipped cooler box tier (1..MAX_BOX_TIER)
+    caravanTier = 1,             -- equipped caravan tier (1..MAX_CARAVAN_TIER)
+    nextUid = 0,                 -- server-side counter for fish uids
+    fish = {                     -- cooler contents that fit in the equipped box grid
+        -- { uid = "f1", fishId = "ikan_sepat", weight = 0.5, x = 0, y = 0, rotated = false }
     },
-    Totals = { FishCaught = 0, FishSold = 0, CashEarned = 0 },
-    CreatedAt = 0,
-    LastSavedAt = 0,
 }
+-- Note: Owned*Tier / Equipped*Tier / RodTier / Totals / timestamps are planned (Phase 4/5)
+-- and not yet persisted; rod tier is still a session-only DevRodTier attribute.
 ```
 - `reconcile(defaultData, loadedData)` fills missing keys, drops unknown keys, clamps invalid values.
 - Save with `pcall` + `UpdateAsync` + retry backoff. Save on leave and on a periodic autosave.
@@ -76,6 +73,16 @@ All remotes live under `ReplicatedStorage.Remotes` and are created by `Network.I
 | `PlacePendingFish` | RemoteEvent | C->S | 5/s | 2 | `{ x, y, rotated }` |
 | `ReleasePendingFish` | RemoteEvent | C->S | 2/s | 2 | `{}` |
 | `SellFishRequest` | RemoteEvent | C->S | 3/s | 3 | `{ uid, marketId }` |
+| `CashSync` | RemoteEvent | S->C | - | 3 | `{ cash }` |
+| `OpenCooler` | RemoteEvent | S->C | - | 3 | `{ mode: "inspect"\|"sell" }` |
+| `OpenBarter` | RemoteEvent | S->C | - | 3 | `{ wantedBomb, wantedPoison, nextRotationAt }` |
+| `BarterRequest` | RemoteEvent | C->S | 3/s | 3 | `{ item: "Bomb"\|"Poison", uid }` |
+| `BarterResult` | RemoteEvent | S->C | - | 3 | `{ ok, item?, speciesName?, weight?, message? }` |
+| `BuyMarketFishRequest` | RemoteEvent | C->S | 5/s | 3 | `{ id }` |
+| `MarketStockSync` | RemoteEvent | S->C | - | 3 | `{ stock: [...] }` |
+| `UseBombRequest` | RemoteEvent | C->S | 2/s | 3 | `{}` |
+| `UsePoisonRequest` | RemoteEvent | C->S | 2/s | 3 | `{}` |
+| `ZoneEffectChanged` | RemoteEvent | S->C | - | 3 | `{ zoneId, effect, endsAt? }` |
 | `BuyGearRequest` | RemoteEvent | C->S | 2/s | 4 | `{ gearType: "Rod"\|"Box"\|"Caravan", targetTier }` |
 | `GetPlayerData` | RemoteFunction | C->S | 1/s | 5 | request `{}` -> response `{ ok, data }` |
 | `DataChanged` | RemoteEvent | S->C | - | 5 | `{ reason, data: PlayerData }` |
@@ -93,5 +100,5 @@ Rules: never create an undeclared remote. Add new remotes to `Network.luau` firs
 
 ## Shared constants
 - Zones: `KolamParit` (`Kolam Parit`), `SungaiDalam` (`Sungai Dalam`), `Swamp`, `HiddenCove` (`Hidden Cove`).
-- Rarity order: `Common`, `Uncommon`, `Rare`.
+- Rarity order: `Common`, `Uncommon`, `Rare`, `Epic` (Epic added for Black Market distinct-wanted-species guarantee).
 - Zone event duration: 60–90 seconds, one zone only.

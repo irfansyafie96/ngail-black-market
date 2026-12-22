@@ -12,9 +12,9 @@
 ```
 .ai/memory-bank/        Memory Bank docs
 default.project.json    Rojo project file
-src/shared/             Network.luau, FishConfig.luau, GearConfig.luau
-src/server/             Bootstrap.server.luau, FishingManager.server.luau
-src/client/             FishingUI.client.luau
+src/shared/             Network.luau, FishConfig.luau, GearConfig.luau, GridUtils.luau, EconomyUtils.luau, BarterUtils.luau, MarketUtils.luau
+src/server/             Bootstrap.server.luau, FishingManager.server.luau, InventoryManager.server.luau
+src/client/             FishingUI.client.luau, InventoryUI.client.luau
 ```
 With Rojo, `Bootstrap.server.luau` and `FishingManager.server.luau` become Scripts in `ServerScriptService.Server`; `FishingUI.client.luau` becomes a LocalScript in `StarterPlayerScripts.Client`.
 
@@ -25,7 +25,7 @@ With Rojo, `Bootstrap.server.luau` and `FishingManager.server.luau` become Scrip
 - Static map parts must be `Anchored = true`.
 
 ## Dependencies
-- Rojo CLI — **not installed** on this machine (checked: no `rojo`, no `luau`, no `luau-lsp`). Scripts must be synced with Rojo or copied into Studio to test.
+- Rojo CLI — available via Rokit (`~/.rokit/bin/rojo`); `luau` CLI also available via Rokit for tests. Scripts sync with Rojo or copy into Studio to test.
 - No external packages; everything is standard Roblox APIs + Luau.
 
 ## Tool patterns

@@ -1,7 +1,61 @@
 # Active Context — Ngail: Black Market
 
 ## Current milestone
-**Phase 2 — Cooler Grid Inventory** (implemented, needs in-Studio Play test). Phase 1 still also needs Play test.
+**Phase 3 — Economy & Black Market Step 3C** (Bomb & Poison kolam effects implemented, needs in-Studio Play test). Steps 3A/3B and earlier phases still also need Play test.
+
+## Recent changes (Phase 3 Play-test polish: floating grabs, consumable feedback, stock scrollbar)
+- **Floating fish auto-place:** `InventoryManager.storeFloatingCatch` places Bomb floating-fish grabs directly into the first free cooler cell (`GridUtils.FirstFit`, rotates if needed) and syncs immediately, so rapid grabs no longer overwrite one pending catch. Only when the cooler is full does it fall back to `pendingCatches` and fire `OpenCooler` (`mode = "inspect"`).
+- **Bomb cooldown + Poison feedback:** added `ConsumableResult` remote (`ok`, `item`, `reason`, `zoneId`, `zoneName`, `remainingSeconds`). Bomb cooldown rejection now toasts e.g. `Kolam Parit on bomb cooldown (38s)`; repeated Poison toasts the remaining time; missing consumables also report `NoBombs`/`NoPoisons`.
+- **Poison world feedback:** `FishingUI` handles `ZoneEffectChanged`: tints the tagged `FishingZone` water part toxic green (`Color3.fromRGB(70, 214, 96)`), restores the original `Color` after `duration` (45s), and shows a top-center `TOXIC — <Zone> poisoned (Ns)` countdown banner. Server now includes `duration` and `zoneName` in the `ZoneEffectChanged` payload.
+- **Pasar Ikan BUY scrollbar:** `StockList` now uses `ScrollBarThickness = 5` and `UIPadding.PaddingRight = 14` (other paddings stay 6).
+- **Checks:** `node tests/run.mjs` (6 files, 160 checks) and `rojo build` pass. Not yet Play-tested in Studio.
+
+## Recent changes (InventoryUI crash + E key fix)
+- **Root cause of nil `bombs` crash:** `updateHotbar` was defined before the `inventory` local existed, so it read a global `nil` `inventory` and threw `attempt to index nil with 'bombs'` on startup. This aborted the script before `OpenCooler`/`OpenBarter` connections and `refresh()` ran -- breaking stall modals and pending-catch grid rendering. Fix: forward-declare `inventory` before `updateHotbar` and assign the full table later; guard `bombs`/`poisons` reads and `payload.consumables` in `InventorySync`.
+- **E key block range:** `isNearStallForE` now uses each stall's `ProximityPrompt.MaxActivationDistance` (20) instead of hard-coded 22, so E casts at the far end of the dock while still blocked in real prompt range and while a modal is open.
+- **Checks:** `node tests/run.mjs` (160 checks, 6 files) and `rojo build` pass.
+
+## Recent changes (Black Market UX polish: guaranteed distinct wanted species)
+- **Epic rarity added:** `FishConfig.RARITIES` now includes `Epic` (order 4, weight 4). `BarterUtils.RARITY_ORDER` updated to match.
+- **Two new Rare+ fish:** `Ikan Patin` (Rare, SungaiDalam, 2x2) and `Ikan Kelah` (Epic, HiddenCove, 2x3). Total fish count is now 7 (was 5). Rare+ species: Ikan Toman (Rare), Ikan Patin (Rare), Ikan Kelah (Epic).
+- **Distinct wanted guarantee:** `MarketUtils.GetDualWantedIndices` / `RotateDualWanted` now always return distinct indices when 2+ Rare+ species exist. Verified across 1000 rotation slots.
+- **Checks:** `node tests/run.mjs` (135 checks) and `rojo build` pass.
+
+## Recent changes (Black Market UX polish: picker row polish)
+- **Picker row text:** each option now shows fish name and rarity, e.g. `Ikan Toman (Rare) • 3.89 kg • 1x3`.
+- **Crisp click feedback:** picker buttons use hover highlight and a press flash (background switches to brass on `Activated`) for clear tap feedback.
+- **Checks:** `node tests/run.mjs` (135 checks) and `rojo build` pass.
+
+## Recent changes (Step 3C: Bomb & Poison kolam effects)
+- **Remotes:** added `UseBombRequest`, `UsePoisonRequest`, `ZoneEffectChanged`.
+- **Shared helper:** `KolamStateUtils.luau` (bomb cooldown 60s, spooked 45s with 1.25x bite window, poisoned 45s, floating fish 3-5 for 12s, mutated 50% chance with 1.8x value, proximity 25 studs) + `tests/kolam_state.test.luau` (25 checks).
+- **Bomb effect:** server validates consumable/proximity/cooldown, deducts 1 Bomb, sets Spooked + 60s cooldown, broadcasts banner, spawns 3-5 floating fish parts with ProximityPrompt; any player can grab into pending catch; ungrabbed despawn after 12s.
+- **Poison effect:** server validates consumable/proximity/poisoned state, deducts 1 Poison, sets Poisoned for 45s, broadcasts banner; while poisoned, catches have 50% chance to become Mutated (1.8x value, `[Mutated]` prefix in catch card and cooler inspector).
+- **Client HUD:** `BOMB (X)` and `POISON (X)` buttons bottom-left, visible only when consumable count > 0.
+- **isMutated** field added to StoredFish/PendingCatch/InventorySync/ReelResult and persisted.
+- **Checks:** `node tests/run.mjs` (160 checks, 6 files) and `rojo build` pass.
+
+## Recent changes (Phase 3 economy: cash, sell stall, persistence)
+- **Cash:** server-authoritative `cashByPlayer` (default 0), `CashSync` remote, and a compact `RM X` pill in the top HUD. `InventorySync` also carries `cash`.
+- **Sell stall:** `SellFishRequest` now sells one selected fish (`SELL`) or all fish (`SELL ALL`), pays `EconomyUtils.GetSellPrice`/`GetTotalSellPrice` using the equipped caravan multiplier, removes sold fish, and syncs cash + cooler.
+- **Persistence:** `InventoryManager` loads/saves `cash`, box/caravan tier, `nextUid`, and cooler fish (uid, species, weight, x, y, rotation) with `pcall` + `UpdateAsync` + retry + `reconcilePlayerData`; safe fallback when DataStore is unavailable. Save on leave and `BindToClose`.
+- **Helpers:** added `src/shared/EconomyUtils.luau` with pure sell payout helpers and `tests/economy.test.luau` (9 checks).
+- **Checks:** `node tests/run.mjs` (64 checks) and `rojo build` pass.
+
+## Recent changes (Step 3C: rotating wanted fish, market stock, stall collision)
+- **Stalls:** generated `PasarIkan` and `BlackMarketNPC` parts now have `CanCollide = true` and `ProximityPrompt.MaxActivationDistance = 20`.
+- **Black Market rotation:** server rotates a wanted Rare+ species every 10 minutes; `OpenBarter` carries wanted species name and `nextRotationAt`. Modal shows `Wanted: 1x [Species]` and live `Refreshes in MM:SS`. Barter validates the exact wanted fish.
+- **Shared market stock:** selling at Pasar Ikan appends sold fish to a capped 20-entry server stock with 1.2x buyback markup. Pasar Ikan UI has SELL and BUY tabs; BUY checks cash and cooler space, deducts cash, auto-places fish.
+- **Helpers/tests:** added `src/shared/MarketUtils.luau` and `tests/market.test.luau` (24 checks). `node tests/run.mjs` (106 checks) and `rojo build` pass.
+
+## Recent changes (Step 3B: Pasar Ikan sell mode, Black Market barter, consumables)
+- **Sell mode gating:** opening the cooler from the HUD button is Inspect/Organize mode (SELL and SELL ALL hidden; MOVE and DISCARD only). `PasarIkan` part with a `ProximityPrompt` (`ObjectText = "Pasar Ikan"`, `ActionText = "Sell Fish"`) opens the cooler in Sell mode, showing SELL and SELL ALL.
+- **Server stalls:** `InventoryManager` creates `PasarIkan` and `BlackMarketNPC` parts near the dock if missing, each with a `ProximityPrompt`. Triggering fires `OpenCooler`/`OpenBarter` remotes.
+- **Proximity enforcement:** `SellFishRequest` requires the player to be near `PasarIkan`; `BarterRequest` requires proximity to `BlackMarketNPC`.
+- **Consumables:** server tracks `bombs` and `poisons` (default 0), persists them in DataStore, syncs them through `InventorySync`, and updates them on barter.
+- **Black Market barter:** `BlackMarketNPC` prompt opens a compact dark-slate modal with TRADE BOMB and TRADE POISON buttons. Each trade costs one Rare (or higher) fish from the cooler; the server removes an eligible fish, increments the item count, and syncs cooler + consumables.
+- **Helpers:** added `src/shared/BarterUtils.luau` and `tests/barter.test.luau` (18 checks).
+- **Checks:** `node tests/run.mjs` (82 checks) and `rojo build` pass.
 
 ## Recent changes (catch-result card alignment with cooler inspector)
 - **Catch card layout:** aligned the catch-result card with the cooler inspector: full-width 50/50 `STORE` / `RELEASE` row (36px, bottom padding 10, 6px corners), `STORE` in muted teal and `RELEASE` in rust red.
@@ -103,11 +157,29 @@
 - **Cleanup:** removed the temporary `warn` in `PlacePendingFish` server handler.
 - Tests: `node tests/run.mjs` (55 checks) and `rojo build` pass.
 
+## Recent changes (Black Market UX polish: dual wanted, explicit uid barter)
+- **Dual wanted species:** server now rotates two distinct Rare+ species (Bomb and Poison) on the 10-minute timer via `MarketUtils.RotateDualWanted`/`GetDualWantedIndices`; `OpenBarter` carries `wantedBomb` and `wantedPoison` plus shared `nextRotationAt`. Modal shows separate `Bomb -- Wanted` and `Poison -- Wanted` lines.
+- **Explicit uid barter:** `BarterRequest` now requires `uid`; server validates the exact fish belongs to the wanted species and is eligible, removes that uid, and fires `BarterResult` for inline status feedback. Client shows matching counts (`You have X / 1`), disables trades with 0 matches, and opens a compact picker to choose the exact fish.
+- **Status banner:** Black Market modal shows `Traded 1x [Species] (X kg) -> +1 Bomb/Poison` (or failure message) after a trade.
+- **Helpers/tests:** added `BarterUtils.CountMatching/FindFishByUid/RemoveByUid` and `MarketUtils.GetDualWantedIndices/RotateDualWanted`; `node tests/run.mjs` (120 checks) and `rojo build` pass.
+
+## Recent changes (UI polish: BUY-list UIPadding and out-of-range auto-close)
+- **BUY list padding:** `buyScroll` in `src/client/InventoryUI.client.luau` now has a `UIPadding` (6 px all sides) and stock rows/empty label are narrowed by 12 px so rounded corners do not clip against the ScrollingFrame edges; the 6 px `UIListLayout` gap remains.
+- **Out-of-range auto-close:** the client `RenderStepped` loop now checks distance to the stall each frame. The Pasar Ikan panel (Sell mode only) closes when the player is more than 22 studs from `PasarIkan`; the Black Market modal closes when the player is more than 22 studs from `BlackMarketNPC`. Server-side proximity checks stay in place.
+- **Checks:** `node tests/run.mjs` (106 checks) and `rojo build` pass.
+
+## Recent changes (regression fixes: prompts, pending placement, E key, hotbar warnings)
+- Fixed PasarIkan/BlackMarketNPC client listeners to close the other modal, set visibility/attributes, and open reliably.
+- Pending catch placement now defers grid rebuild and clears ghost preview; sync re-renders.
+- Re-enabled E key for fishing when ROD slot active; blocks near stalls and open modals.
+- Added 0-count and not-near-kolam warnings for BOMB/POISON slots.
+- Checks: `node tests/run.mjs` (160 checks) and `rojo build` pass.
+
 ## Next steps
-1. Sync `src/` to Studio (Rojo or manual copy) and Play test Phase 1 and Phase 2 together: cast, catch, check the cooler HUD, tap-to-select, valid/invalid highlights, `ROTATE`, `DISCARD`, the Catch Card cooler line and size badge, and a full cooler (`Cooler Full — Released!`).
+1. Sync `src/` to Studio (Rojo or manual copy) and Play test Phase 1, Phase 2, and Phase 3 together: cast, catch, cooler HUD, tap-to-select, valid/invalid highlights, `ROTATE`, `DISCARD`, Catch Card cooler line and size badge, full cooler (`Cooler Full — Released!`), Pasar Ikan sell/buy tabs, Black Market barter with dual wanted pickers and status banner, stall prompts and proximity, sell/buy flows, countdown, consumable counts, persistence, tab layout, `/givefish`, auto-close, padded BUY list.
 2. Verify no Lua errors in Output for both server and client, and test mobile layout for the cooler grid and inspector.
-3. Tune balance and layout if needed after Play test.
-4. Proceed to Phase 3 only when the user asks.
+3. Tune balance, stall positions, and UI layout after Play test.
+4. Proceed to Phase 4 only when the user asks.
 
 ## Active decisions
 - Client sends `CastRequest { zoneId (hint only), aimPoint }`. Server detects the zone from the aim point; it never trusts `zoneId` or game results.
@@ -115,21 +187,21 @@
 - Tension model: hold raises tension, release lowers it. Sweet spot is tension 30–70: progress rises only inside it, drains faster above 70. Line snaps at 100. Server owns all of this; client only smooths the display.
 - Fish `difficulty` sets tension rise, progress gain, drain rates and dart impulse (quadratic); `dartSpeed` sets dart frequency with an easy-fish delay stretch.
 - Zone internal ids: `KolamParit`, `SungaiDalam`, `Swamp`, `HiddenCove`. Display names live in `FishConfig.ZONE_NAMES`.
-- Fish ids are Malay snake_case (`ikan_sepat`, `ikan_haruan`, `ikan_keli`, `ikan_baung`, `ikan_toman`); `name` is the Malay display name.
+- Fish ids are Malay snake_case (`ikan_sepat`, `ikan_haruan`, `ikan_keli`, `ikan_baung`, `ikan_toman`, `ikan_patin`, `ikan_kelah`); `name` is the Malay display name.
 - Catch Card has no timer; player dismisses it with `OK`, a tap, or `E` (0.35s guard).
 - Temporary server-only test hook: Player attribute `DevRodTier` (clamped 1..3). Client reads it only to pick the aim ray length.
 - Reel bar UI theme is "Theme A" (Dredge / Noir Harbour): dark slate, aged brass border, muted teal progress, cream-amber needle. The action button, Catch Card, and cooler use the same theme.
 - Cooler footprints are rectangular `width x height` cells in `FishConfig`; rotation swaps them (see `GridUtils`).
 - Cooler inspect and Move are separate modes: click selects inspect; only the dedicated `MOVE` button enters Move mode and enables `GhostPreview`. `MOVE` is disabled for pending catches.
 - Cooler inspector uses vertical rows (header, full-width stats, 50/50 `MOVE`/`DISCARD`) to avoid clipping.
-- The cooler is in-memory only for now (Phase 5 adds DataStore). `InventoryManager` is the only writer of cooler state.
+- Cooler state is persisted via DataStore (cash, box/caravan tier, consumables, nextUid, cooler fish). `InventoryManager` is the only writer of cooler state; safe fallback when DataStore is unavailable.
 - Currency is Malaysian Ringgit; display text uses `RM` (for example `RM 28`). Fish `value` and prices stay as plain numbers in config.
 - Catch Card outer border is always brass; rarity color shows on the fish icon stroke and rarity badge. The card shows the zone display name beneath the badge.
 - Roadmap (Phases 0–7): 0 Foundation, 1 Core Fishing Loop, 2 Cooler Grid Inventory, 3 Economy & Black Market, 4 Gear Progression, 5 Persistence & Multiplayer, 6 Zone Events & World Systems, 7 Polish & Launch.
 
 ## Project insights
 - Studio place is saved to cloud (`persistedToCloud: true`, placeId 105013754535017).
-- Scripts live in `src/` only; Rojo is not installed on this machine, so Studio does not have the scripts yet. Use Rojo or copy scripts into Studio to Play test.
+- Scripts live in `src/` only; Rojo is available via Rokit (`~/.rokit/bin/rojo`). Sync `src/` to Studio before Play testing.
 - Water parts are `CanCollide = false`, `CanTouch = false` so the player walks on the land/Baseplate and raycasts still hit the water.
 - `FishingUI` is one LocalScript; all GUI is created in code (no `.rbxmx` assets).
 - Studio is connected again (instance `e8346080-72f4-44c3-bed6-ff6160db8865`). Both water part `ZoneId` attributes now hold the new ids; part/model names in Explorer are still the old `DockPond` / `DeepCreek` (optional to rename).

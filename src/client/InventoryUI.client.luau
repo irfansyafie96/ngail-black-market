@@ -24,6 +24,8 @@ local GuiService = game:GetService("GuiService")
 local RunService = game:GetService("RunService")
 
 local player = Players.LocalPlayer
+player.CameraMinZoomDistance = 8
+player.CameraMaxZoomDistance = 24
 local playerGui = player:WaitForChild("PlayerGui")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
@@ -37,6 +39,17 @@ local MoveFish = Network.Get("MoveFish")
 local DiscardFish = Network.Get("DiscardFish")
 local PlacePendingFish = Network.Get("PlacePendingFish")
 local ReleasePendingFish = Network.Get("ReleasePendingFish")
+local SellFishRequest = Network.Get("SellFishRequest")
+local CashSync = Network.Get("CashSync")
+local OpenCooler = Network.Get("OpenCooler")
+local OpenBarter = Network.Get("OpenBarter")
+local BarterRequest = Network.Get("BarterRequest")
+local BarterResult = Network.Get("BarterResult")
+local BuyMarketFishRequest = Network.Get("BuyMarketFishRequest")
+local MarketStockSync = Network.Get("MarketStockSync")
+local UseBombRequest = Network.Get("UseBombRequest")
+local UsePoisonRequest = Network.Get("UsePoisonRequest")
+local ZoneEffectChanged = Network.Get("ZoneEffectChanged")
 
 -- Theme A (Dredge / Noir Harbour).
 local NOIR_SLATE = Color3.fromRGB(20, 24, 28)
@@ -59,9 +72,9 @@ local GRID_TOP = 40
 local MAX_CELL_SIZE = 42
 local MIN_CELL_SIZE = 22
 local ROTATE_BUTTON_HEIGHT = 40
-local INSPECTOR_HEIGHT = 140
+local INSPECTOR_HEIGHT = 180
 local MAX_PANEL_WIDTH = 320
-local MAX_PANEL_HEIGHT = 480
+local MAX_PANEL_HEIGHT = 580
 local PANEL_SCALE_MIN = 0.72
 
 local function create(className: string, props: { [string]: any }, children: { Instance }?): any
@@ -144,6 +157,362 @@ create("Frame", {
 	create("UICorner", { CornerRadius = UDim.new(0, 2) }),
 })
 
+-- Cash pill (top-right), sitting just left of the COOLER button, matching the dark slate + cream-amber HUD style.
+local cashPill = create("Frame", {
+	Name = "CashPill",
+	AnchorPoint = Vector2.new(1, 0),
+	Position = UDim2.new(1, -152, 0, 16),
+	Size = UDim2.new(0, 118, 0, 38),
+	BackgroundColor3 = NOIR_CHARCOAL,
+	BorderSizePixel = 0,
+	Parent = screenGui,
+}, {
+	create("UICorner", { CornerRadius = UDim.new(0, 8) }),
+	create("UIStroke", { Color = BRASS, Thickness = 2, Transparency = 0.05 }),
+})
+
+local cashLabel = create("TextLabel", {
+	Name = "Cash",
+	BackgroundTransparency = 1,
+	Position = UDim2.new(0, 10, 0, 0),
+	Size = UDim2.new(1, -20, 1, 0),
+	Font = Enum.Font.GothamBold,
+	TextSize = 14,
+	TextColor3 = CREAM_AMBER,
+	TextXAlignment = Enum.TextXAlignment.Left,
+	Text = "RM 0",
+	Parent = cashPill,
+})
+
+local function setCash(value: any)
+	local amount = math.max(0, math.floor(tonumber(value) or 0))
+	cashLabel.Text = string.format("RM %d", amount)
+end
+
+-- Compact bottom-center hotbar (Minecraft / Schedule 1 style): 3 slots.
+local hotbarFrame = create("Frame", {
+	Name = "Hotbar",
+	AnchorPoint = Vector2.new(0.5, 1),
+	Position = UDim2.new(0.5, 0, 1, -16),
+	Size = UDim2.new(0, 216, 0, 68),
+	BackgroundTransparency = 1,
+	Parent = screenGui,
+}, {
+	create("UIListLayout", { FillDirection = Enum.FillDirection.Horizontal, HorizontalAlignment = Enum.HorizontalAlignment.Center, Padding = UDim.new(0, 8), SortOrder = Enum.SortOrder.LayoutOrder }),
+})
+
+local slotButtons: { TextButton } = {}
+local slotBadges: { TextLabel? } = {}
+local slotLabels = { "ROD", "BOMB", "POISON" }
+
+local activeSlot = playerGui:GetAttribute("ActiveHotbarSlot")
+if typeof(activeSlot) ~= "number" then
+	activeSlot = 1
+end
+
+local inventory = { bombs = 0, poisons = 0 }
+
+local updateHotbar
+
+local function setActiveSlot(n: number)
+	activeSlot = n
+	playerGui:SetAttribute("ActiveHotbarSlot", n)
+	updateHotbar()
+end
+
+for i = 1, 3 do
+	local slot = create("TextButton", {
+		Name = "Slot" .. i,
+		Size = UDim2.new(0, 64, 0, 64),
+		BackgroundColor3 = NOIR_CHARCOAL,
+		BorderSizePixel = 0,
+		AutoButtonColor = false,
+		Font = Enum.Font.GothamBold,
+		TextSize = 11,
+		TextColor3 = CREAM_AMBER,
+		Text = slotLabels[i],
+		LayoutOrder = i,
+		Parent = hotbarFrame,
+	}, {
+		create("UICorner", { CornerRadius = UDim.new(0, 8) }),
+		create("UIStroke", { Color = BRASS, Thickness = 1.5, Transparency = 0.15 }),
+	})
+	if i >= 2 then
+		local badge = create("TextLabel", {
+			Name = "CountBadge",
+			AnchorPoint = Vector2.new(1, 0),
+			Position = UDim2.new(1, -4, 0, 4),
+			Size = UDim2.new(0, 22, 0, 16),
+			BackgroundColor3 = NOIR_SLATE,
+			BorderSizePixel = 0,
+			Font = Enum.Font.GothamBold,
+			TextSize = 10,
+			TextColor3 = CREAM_AMBER,
+			Text = "0",
+			ZIndex = 2,
+			Parent = slot,
+		}, {
+			create("UICorner", { CornerRadius = UDim.new(1, 0) }),
+		})
+		slotBadges[i] = badge
+	end
+	slot.Activated:Connect(function()
+		setActiveSlot(i)
+	end)
+	slotButtons[i] = slot
+end
+
+updateHotbar = function()
+	for i = 1, 3 do
+		local slot = slotButtons[i]
+		if not slot then continue end
+		local stroke = slot:FindFirstChildOfClass("UIStroke")
+		local active = (i == activeSlot)
+		if active then
+			slot.BackgroundColor3 = NOIR_CHARCOAL
+			if stroke then stroke.Color = CREAM_AMBER; stroke.Thickness = 2.5; stroke.Transparency = 0 end
+		else
+			slot.BackgroundColor3 = NOIR_BAR_BG
+			if stroke then stroke.Color = BRASS; stroke.Thickness = 1.5; stroke.Transparency = 0.25 end
+		end
+	end
+	local inv = inventory or { bombs = 0, poisons = 0 }
+	local bombs = (inv.bombs or 0)
+	local poisons = (inv.poisons or 0)
+	local counts = { 0, bombs, poisons }
+	for i = 2, 3 do
+		local slot = slotButtons[i]
+		local badge = slotBadges[i]
+		local c = counts[i]
+		if badge then badge.Text = tostring(c) end
+		slot.TextColor3 = if c > 0 then CREAM_AMBER else DISABLED_TEXT
+		slot.AutoButtonColor = c > 0
+		if c <= 0 then
+			slot.BackgroundColor3 = NOIR_BAR_BG
+		end
+	end
+	slotButtons[1].TextColor3 = CREAM_AMBER
+	slotButtons[1].AutoButtonColor = true
+end
+
+-- Barter modal (Black Market). Compact dark-slate panel with two trade options.
+local barterModal = create("Frame", {
+	Name = "BarterModal",
+	AnchorPoint = Vector2.new(0.5, 0.5),
+	Position = UDim2.new(0.5, 0, 0.5, 0),
+		Size = UDim2.new(0, 320, 0, 420),
+	BackgroundColor3 = NOIR_SLATE,
+	BorderSizePixel = 0,
+	Visible = false,
+	Parent = screenGui,
+}, {
+	create("UICorner", { CornerRadius = UDim.new(0, 8) }),
+	create("UIStroke", { Color = BRASS, Thickness = 1.5, Transparency = 0.05 }),
+})
+
+create("TextLabel", {
+	Name = "Title",
+	BackgroundTransparency = 1,
+	Position = UDim2.new(0, 16, 0, 12),
+	Size = UDim2.new(1, -60, 0, 22),
+	Font = Enum.Font.GothamBlack,
+	TextSize = 18,
+	TextColor3 = CREAM_AMBER,
+	TextXAlignment = Enum.TextXAlignment.Left,
+	Text = "BLACK MARKET",
+	Parent = barterModal,
+})
+
+local barterClose = create("TextButton", {
+	Name = "Close",
+	AnchorPoint = Vector2.new(1, 0),
+	Position = UDim2.new(1, -10, 0, 8),
+	Size = UDim2.new(0, 32, 0, 32),
+	BackgroundColor3 = NOIR_CHARCOAL,
+	BorderSizePixel = 0,
+	AutoButtonColor = true,
+	Font = Enum.Font.GothamBold,
+	TextSize = 14,
+	TextColor3 = CREAM_AMBER,
+	Text = "X",
+	Parent = barterModal,
+}, {
+	create("UICorner", { CornerRadius = UDim.new(0, 6) }),
+	create("UIStroke", { Color = BRASS, Thickness = 1.5, Transparency = 0.1 }),
+})
+
+local barterCounts = create("TextLabel", {
+	Name = "Counts",
+	BackgroundTransparency = 1,
+	Position = UDim2.new(0, 16, 0, 40),
+	Size = UDim2.new(1, -32, 0, 16),
+	Font = Enum.Font.Gotham,
+	TextSize = 12,
+	TextColor3 = TEXT_SOFT,
+	TextXAlignment = Enum.TextXAlignment.Left,
+	Text = "Bombs: 0    Poison: 0",
+	Parent = barterModal,
+})
+
+local barterWantedBomb = create("TextLabel", {
+	Name = "WantedBomb",
+	BackgroundTransparency = 1,
+	Position = UDim2.new(0, 16, 0, 60),
+	Size = UDim2.new(1, -32, 0, 16),
+	Font = Enum.Font.GothamBold,
+	TextSize = 12,
+	TextColor3 = CREAM_AMBER,
+	TextXAlignment = Enum.TextXAlignment.Left,
+	Text = "Bomb -- Wanted: 1x Rare fish",
+	Parent = barterModal,
+})
+
+local barterWantedPoison = create("TextLabel", {
+	Name = "WantedPoison",
+	BackgroundTransparency = 1,
+	Position = UDim2.new(0, 16, 0, 78),
+	Size = UDim2.new(1, -32, 0, 16),
+	Font = Enum.Font.GothamBold,
+	TextSize = 12,
+	TextColor3 = CREAM_AMBER,
+	TextXAlignment = Enum.TextXAlignment.Left,
+	Text = "Poison -- Wanted: 1x Rare fish",
+	Parent = barterModal,
+})
+
+local barterRefresh = create("TextLabel", {
+	Name = "Refresh",
+	BackgroundTransparency = 1,
+	Position = UDim2.new(0, 16, 0, 96),
+	Size = UDim2.new(1, -32, 0, 14),
+	Font = Enum.Font.Gotham,
+	TextSize = 11,
+	TextColor3 = TEXT_MUTED,
+	TextXAlignment = Enum.TextXAlignment.Left,
+	Text = "Refreshes in 10:00",
+	Parent = barterModal,
+})
+
+-- Move existing hint down a bit.
+local barterHint = create("TextLabel", {
+	Name = "Hint",
+	BackgroundTransparency = 1,
+	Position = UDim2.new(0, 16, 0, 114),
+	Size = UDim2.new(1, -32, 0, 14),
+	Font = Enum.Font.Gotham,
+	TextSize = 11,
+	TextColor3 = TEXT_MUTED,
+	TextXAlignment = Enum.TextXAlignment.Left,
+	Text = "Cost: 1 Rare (or higher) fish from your cooler",
+	Parent = barterModal,
+})
+
+local bombCountLabel = create("TextLabel", {
+	Name = "BombCount",
+	BackgroundTransparency = 1,
+	Position = UDim2.new(0, 16, 0, 132),
+	Size = UDim2.new(1, -32, 0, 14),
+	Font = Enum.Font.Gotham,
+	TextSize = 11,
+	TextColor3 = TEXT_SOFT,
+	TextXAlignment = Enum.TextXAlignment.Left,
+	Text = "You have 0 / 1",
+	Parent = barterModal,
+})
+
+local bombButton = create("TextButton", {
+	Name = "Bomb",
+		Position = UDim2.new(0, 16, 0, 150),
+	Size = UDim2.new(1, -32, 0, 46),
+	BackgroundColor3 = NOIR_CHARCOAL,
+	BorderSizePixel = 0,
+	AutoButtonColor = true,
+	Font = Enum.Font.GothamBold,
+	TextSize = 14,
+	TextColor3 = CREAM_AMBER,
+	Text = "TRADE BOMB",
+	Parent = barterModal,
+}, {
+	create("UICorner", { CornerRadius = UDim.new(0, 6) }),
+	create("UIStroke", { Color = BRASS, Thickness = 1.5, Transparency = 0.1 }),
+})
+
+local poisonCountLabel = create("TextLabel", {
+	Name = "PoisonCount",
+	BackgroundTransparency = 1,
+	Position = UDim2.new(0, 16, 0, 224),
+	Size = UDim2.new(1, -32, 0, 14),
+	Font = Enum.Font.Gotham,
+	TextSize = 11,
+	TextColor3 = TEXT_SOFT,
+	TextXAlignment = Enum.TextXAlignment.Left,
+	Text = "You have 0 / 1",
+	Parent = barterModal,
+})
+
+local poisonButton = create("TextButton", {
+	Name = "Poison",
+		Position = UDim2.new(0, 16, 0, 242),
+	Size = UDim2.new(1, -32, 0, 46),
+	BackgroundColor3 = NOIR_CHARCOAL,
+	BorderSizePixel = 0,
+	AutoButtonColor = true,
+	Font = Enum.Font.GothamBold,
+	TextSize = 14,
+	TextColor3 = CREAM_AMBER,
+	Text = "TRADE POISON",
+	Parent = barterModal,
+}, {
+	create("UICorner", { CornerRadius = UDim.new(0, 6) }),
+	create("UIStroke", { Color = BRASS, Thickness = 1.5, Transparency = 0.1 }),
+})
+
+local bombPicker = create("Frame", {
+	Name = "BombPicker",
+	Position = UDim2.new(0, 16, 0, 200),
+	Size = UDim2.new(1, -32, 0, 0),
+	BackgroundColor3 = NOIR_CHARCOAL,
+	BorderSizePixel = 0,
+	Visible = false,
+	AutomaticSize = Enum.AutomaticSize.Y,
+	Parent = barterModal,
+}, {
+	create("UICorner", { CornerRadius = UDim.new(0, 6) }),
+	create("UIStroke", { Color = BRASS, Thickness = 1, Transparency = 0.2 }),
+	create("UIListLayout", { Padding = UDim.new(0, 4), SortOrder = Enum.SortOrder.LayoutOrder }),
+	create("UIPadding", { PaddingTop = UDim.new(0, 4), PaddingBottom = UDim.new(0, 4), PaddingLeft = UDim.new(0, 4), PaddingRight = UDim.new(0, 4) }),
+})
+
+local poisonPicker = create("Frame", {
+	Name = "PoisonPicker",
+	Position = UDim2.new(0, 16, 0, 292),
+	Size = UDim2.new(1, -32, 0, 0),
+	BackgroundColor3 = NOIR_CHARCOAL,
+	BorderSizePixel = 0,
+	Visible = false,
+	AutomaticSize = Enum.AutomaticSize.Y,
+	Parent = barterModal,
+}, {
+	create("UICorner", { CornerRadius = UDim.new(0, 6) }),
+	create("UIStroke", { Color = BRASS, Thickness = 1, Transparency = 0.2 }),
+	create("UIListLayout", { Padding = UDim.new(0, 4), SortOrder = Enum.SortOrder.LayoutOrder }),
+	create("UIPadding", { PaddingTop = UDim.new(0, 4), PaddingBottom = UDim.new(0, 4), PaddingLeft = UDim.new(0, 4), PaddingRight = UDim.new(0, 4) }),
+})
+
+local barterStatus = create("TextLabel", {
+	Name = "Status",
+	BackgroundTransparency = 1,
+	Position = UDim2.new(0, 16, 0, 380),
+	Size = UDim2.new(1, -32, 0, 28),
+	Font = Enum.Font.Gotham,
+	TextSize = 11,
+	TextColor3 = TEXT_SOFT,
+	TextXAlignment = Enum.TextXAlignment.Left,
+	TextWrapped = true,
+	Text = "",
+	Parent = barterModal,
+})
+
 -- Panel. It is a TextButton so taps on the panel background never pass through
 -- to the fishing controls behind it.
 local panel = create("TextButton", {
@@ -167,17 +536,92 @@ local panel = create("TextButton", {
 	create("UIPadding", { PaddingBottom = UDim.new(0, 12) }),
 })
 
-create("TextLabel", {
+local panelTitle = create("TextLabel", {
 	Name = "Title",
 	BackgroundTransparency = 1,
 	Position = UDim2.new(0, 16, 0, 12),
-	Size = UDim2.new(0, 110, 0, 22),
+	Size = UDim2.new(0, 180, 0, 22),
 	Font = Enum.Font.GothamBlack,
 	TextSize = 18,
 	TextColor3 = CREAM_AMBER,
 	TextXAlignment = Enum.TextXAlignment.Left,
 	Text = "COOLER",
 	Parent = panel,
+})
+
+local TAB_BAR_TOP = 50
+local TAB_BAR_HEIGHT = 30
+local tabBar = create("Frame", {
+	Name = "TabBar",
+	Position = UDim2.new(0, 8, 0, TAB_BAR_TOP),
+	Size = UDim2.new(1, -16, 0, TAB_BAR_HEIGHT),
+	BackgroundTransparency = 1,
+	Visible = false,
+	Parent = panel,
+})
+
+local tabSell = create("TextButton", {
+	Name = "TabSell",
+	Position = UDim2.new(0, 0, 0, 0),
+	Size = UDim2.new(0.5, -2, 1, 0),
+	BackgroundColor3 = NOIR_CHARCOAL,
+	BorderSizePixel = 0,
+	AutoButtonColor = true,
+	Font = Enum.Font.GothamBold,
+	TextSize = 12,
+	TextColor3 = CREAM_AMBER,
+	Text = "SELL",
+	Parent = tabBar,
+}, {
+	create("UICorner", { CornerRadius = UDim.new(0, 6) }),
+	create("UIStroke", { Color = BRASS, Thickness = 1.5, Transparency = 0.1 }),
+})
+
+local tabBuy = create("TextButton", {
+	Name = "TabBuy",
+	AnchorPoint = Vector2.new(1, 0),
+	Position = UDim2.new(1, 0, 0, 0),
+	Size = UDim2.new(0.5, -2, 1, 0),
+	BackgroundColor3 = NOIR_CHARCOAL,
+	BorderSizePixel = 0,
+	AutoButtonColor = true,
+	Font = Enum.Font.GothamBold,
+	TextSize = 12,
+	TextColor3 = TEXT_MUTED,
+	Text = "BUY",
+	Parent = tabBar,
+}, {
+	create("UICorner", { CornerRadius = UDim.new(0, 6) }),
+	create("UIStroke", { Color = BRASS, Thickness = 1.5, Transparency = 0.1 }),
+})
+
+local buyFrame = create("Frame", {
+	Name = "BuyFrame",
+	AnchorPoint = Vector2.new(0.5, 0),
+	Position = UDim2.new(0.5, 0, 0, 84),
+	Size = UDim2.new(0, GRID_AREA_WIDTH, 0, 360),
+	BackgroundColor3 = NOIR_BAR_BG,
+	BorderSizePixel = 0,
+	Visible = false,
+	Parent = panel,
+}, {
+	create("UICorner", { CornerRadius = UDim.new(0, 6) }),
+	create("UIStroke", { Color = BRASS, Thickness = 1, Transparency = 0.4 }),
+})
+
+local buyScroll = create("ScrollingFrame", {
+	Name = "StockList",
+	Position = UDim2.new(0, 6, 0, 6),
+	Size = UDim2.new(1, -12, 1, -12),
+	BackgroundTransparency = 1,
+	BorderSizePixel = 0,
+	CanvasSize = UDim2.new(0, 0, 0, 0),
+	AutomaticCanvasSize = Enum.AutomaticSize.Y,
+	ScrollBarThickness = 5,
+	Parent = buyFrame,
+}, {
+	create("UIListLayout", { Padding = UDim.new(0, 6), SortOrder = Enum.SortOrder.LayoutOrder }),
+	create("UIPadding", { PaddingLeft = UDim.new(0, 6), PaddingRight = UDim.new(0, 14), PaddingTop = UDim.new(0, 6), PaddingBottom = UDim.new(0, 6) }),
 })
 
 local panelCount = create("TextLabel", {
@@ -431,6 +875,24 @@ local inspPrice = create("TextLabel", {
 	Parent = inspector,
 })
 
+local sellButton = create("TextButton", {
+	Name = "Sell",
+	Visible = false,
+	Position = UDim2.new(0, 10, 0, 92),
+	Size = UDim2.new(1, -20, 0, 32),
+	BackgroundColor3 = GOLD,
+	BorderSizePixel = 0,
+	AutoButtonColor = true,
+	Font = Enum.Font.GothamBold,
+	TextSize = 13,
+	TextColor3 = NOIR_SLATE,
+	Text = "SELL",
+	Parent = inspector,
+}, {
+	create("UICorner", { CornerRadius = UDim.new(0, 6) }),
+	create("UIStroke", { Color = BRASS, Thickness = 1.5, Transparency = 0.1 }),
+})
+
 local moveButton = create("TextButton", {
 	Name = "Move",
 	AnchorPoint = Vector2.new(0, 1),
@@ -447,6 +909,25 @@ local moveButton = create("TextButton", {
 }, {
 	create("UICorner", { CornerRadius = UDim.new(0, 6) }),
 	create("UIStroke", { Color = BRASS, Thickness = 1.5, Transparency = 0.1 }),
+})
+
+local sellAllButton = create("TextButton", {
+	Name = "SellAll",
+	Visible = false,
+	AnchorPoint = Vector2.new(0.5, 0),
+	Position = UDim2.new(0.5, 0, 0, 482),
+	Size = UDim2.new(0, GRID_AREA_WIDTH, 0, 36),
+	BackgroundColor3 = DANGER_RUST,
+	BorderSizePixel = 0,
+	AutoButtonColor = true,
+	Font = Enum.Font.GothamBold,
+	TextSize = 13,
+	TextColor3 = CREAM_AMBER,
+	Text = "SELL ALL",
+	Parent = panel,
+}, {
+	create("UICorner", { CornerRadius = UDim.new(0, 6) }),
+	create("UIStroke", { Color = BRASS, Thickness = 1.5, Transparency = 0.25 }),
 })
 
 local discardButton = create("TextButton", {
@@ -471,14 +952,25 @@ local discardButton = create("TextButton", {
 -- Client state
 ------------------------------------------------------------------------
 
-local inventory = {
+inventory = {
 	gridWidth = 6,
 	gridHeight = 4,
 	used = 0,
 	maxCells = 24,
 	fish = {},
 	pending = nil,
+	bombs = 0,
+	poisons = 0,
 }
+
+local coolerMode = "inspect"
+local coolerTab = "sell"
+local marketStock = {}
+local wantedBombSpeciesId = nil
+local wantedBombSpeciesName = nil
+local wantedPoisonSpeciesId = nil
+local wantedPoisonSpeciesName = nil
+local nextRotationAt = 0
 
 local selectedUid: string? = nil
 local heldRotated = false
@@ -548,9 +1040,238 @@ local function buildOccupancy(): { [string]: string }
 	return GridUtils.BuildOccupancy(inventory.fish, getFishSize)
 end
 
+local function updateBarterCounts()
+	barterCounts.Text = string.format("Bombs: %d    Poison: %d", inventory.bombs or 0, inventory.poisons or 0)
+end
+
+local function updateBarterWanted()
+	if wantedBombSpeciesName and wantedBombSpeciesName ~= "" then
+		barterWantedBomb.Text = "Bomb -- Wanted: 1x " .. wantedBombSpeciesName
+	else
+		barterWantedBomb.Text = "Bomb -- Wanted: 1x Rare fish"
+	end
+	if wantedPoisonSpeciesName and wantedPoisonSpeciesName ~= "" then
+		barterWantedPoison.Text = "Poison -- Wanted: 1x " .. wantedPoisonSpeciesName
+	else
+		barterWantedPoison.Text = "Poison -- Wanted: 1x Rare fish"
+	end
+end
+
+local function countMatchingFish(speciesId: string?): number
+	if not speciesId then
+		return 0
+	end
+	local count = 0
+	for _, fish in ipairs(inventory.fish or {}) do
+		if fish.fishId == speciesId then
+			count += 1
+		end
+	end
+	return count
+end
+
+local function clearPicker(picker: Frame)
+	for _, child in ipairs(picker:GetChildren()) do
+		if child:IsA("TextButton") or child:IsA("TextLabel") then
+			child:Destroy()
+		end
+	end
+end
+
+local function populatePicker(picker: Frame, speciesId: string?, item: string)
+	clearPicker(picker)
+	if not speciesId then
+		return
+	end
+	for _, fish in ipairs(inventory.fish or {}) do
+		if fish.fishId == speciesId then
+			local cfg = FishConfig.Get(fish.fishId)
+			local sizeText = if cfg then string.format("%dx%d", cfg.width, cfg.height) else "?"
+			local rarityName = fish.rarity or (cfg and cfg.rarity) or "Rare"
+			local speciesName = if cfg then cfg.name else fish.fishId
+			local btn = create("TextButton", {
+				Name = "Pick",
+				Size = UDim2.new(1, 0, 0, 34),
+				BackgroundColor3 = NOIR_BAR_BG,
+				BorderSizePixel = 0,
+				AutoButtonColor = false,
+				Font = Enum.Font.Gotham,
+				TextSize = 11,
+				TextColor3 = TEXT_SOFT,
+				Text = string.format("%s (%s) • %.2f kg • %s", speciesName, rarityName, tonumber(fish.weight) or 0, sizeText),
+				Parent = picker,
+			}, {
+				create("UICorner", { CornerRadius = UDim.new(0, 4) }),
+			})
+			btn.MouseEnter:Connect(function()
+				btn.BackgroundColor3 = NOIR_CHARCOAL
+			end)
+			btn.MouseLeave:Connect(function()
+				btn.BackgroundColor3 = NOIR_BAR_BG
+			end)
+			btn.Activated:Connect(function()
+				btn.BackgroundColor3 = BRASS
+				BarterRequest:FireServer({ item = item, uid = fish.uid })
+				picker.Visible = false
+			end)
+		end
+	end
+end
+
+local function updateBarterTradeUI()
+	local bombCount = countMatchingFish(wantedBombSpeciesId)
+	local poisonCount = countMatchingFish(wantedPoisonSpeciesId)
+	bombCountLabel.Text = string.format("You have %d / 1", bombCount)
+	poisonCountLabel.Text = string.format("You have %d / 1", poisonCount)
+	if bombCount <= 0 then
+		bombButton.BackgroundColor3 = NOIR_BAR_BG
+		bombButton.TextColor3 = TEXT_MUTED
+		bombButton.AutoButtonColor = false
+		bombCountLabel.Text = bombCountLabel.Text .. "  (Check Pasar Ikan or keep fishing)"
+	else
+		bombButton.BackgroundColor3 = NOIR_CHARCOAL
+		bombButton.TextColor3 = CREAM_AMBER
+		bombButton.AutoButtonColor = true
+	end
+	if poisonCount <= 0 then
+		poisonButton.BackgroundColor3 = NOIR_BAR_BG
+		poisonButton.TextColor3 = TEXT_MUTED
+		poisonButton.AutoButtonColor = false
+		poisonCountLabel.Text = poisonCountLabel.Text .. "  (Check Pasar Ikan or keep fishing)"
+	else
+		poisonButton.BackgroundColor3 = NOIR_CHARCOAL
+		poisonButton.TextColor3 = CREAM_AMBER
+		poisonButton.AutoButtonColor = true
+	end
+end
+
+local function updateBarterCountdown()
+	if not barterModal.Visible then
+		return
+	end
+	local remaining = math.max(0, math.floor((nextRotationAt or 0) - Workspace:GetServerTimeNow()))
+	-- fallback if server time unavailable
+	if remaining == 0 and nextRotationAt > 0 then
+		-- keep last value
+	end
+	local mins = math.floor(remaining / 60)
+	local secs = remaining % 60
+	barterRefresh.Text = string.format("Refreshes in %02d:%02d", mins, secs)
+end
+
+local function renderMarketStock()
+	for _, child in ipairs(buyScroll:GetChildren()) do
+		if child:IsA("Frame") or child:IsA("TextButton") or child:IsA("TextLabel") then
+			child:Destroy()
+		end
+	end
+	for _, entry in ipairs(marketStock) do
+		local row = create("Frame", {
+			Name = "StockRow",
+			Size = UDim2.new(1, 0, 0, 58),
+			BackgroundColor3 = NOIR_CHARCOAL,
+			BorderSizePixel = 0,
+			Parent = buyScroll,
+		}, {
+			create("UICorner", { CornerRadius = UDim.new(0, 6) }),
+			create("UIStroke", { Color = BRASS, Thickness = 1, Transparency = 0.2 }),
+		})
+		create("TextLabel", {
+			Name = "Name",
+			BackgroundTransparency = 1,
+			Position = UDim2.new(0, 8, 0, 6),
+			Size = UDim2.new(1, -90, 0, 16),
+			Font = Enum.Font.GothamBold,
+			TextSize = 13,
+			TextColor3 = CREAM_AMBER,
+			TextXAlignment = Enum.TextXAlignment.Left,
+			Text = tostring(entry.name or entry.fishId),
+			Parent = row,
+		})
+		create("TextLabel", {
+			Name = "Meta",
+			BackgroundTransparency = 1,
+			Position = UDim2.new(0, 8, 0, 24),
+			Size = UDim2.new(1, -90, 0, 14),
+			Font = Enum.Font.Gotham,
+			TextSize = 11,
+			TextColor3 = TEXT_SOFT,
+			TextXAlignment = Enum.TextXAlignment.Left,
+			Text = string.format("%s  •  %.2f kg", tostring(entry.rarity or ""), tonumber(entry.weight) or 0),
+			Parent = row,
+		})
+		create("TextLabel", {
+			Name = "Price",
+			BackgroundTransparency = 1,
+			Position = UDim2.new(0, 8, 0, 40),
+			Size = UDim2.new(1, -90, 0, 14),
+			Font = Enum.Font.GothamBold,
+			TextSize = 12,
+			TextColor3 = GOLD,
+			TextXAlignment = Enum.TextXAlignment.Left,
+			Text = string.format("RM %d", tonumber(entry.buyPrice) or 0),
+			Parent = row,
+		})
+		local buyBtn = create("TextButton", {
+			Name = "Buy",
+			AnchorPoint = Vector2.new(1, 0.5),
+			Position = UDim2.new(1, -8, 0.5, 0),
+			Size = UDim2.new(0, 72, 0, 34),
+			BackgroundColor3 = TEAL,
+			BorderSizePixel = 0,
+			AutoButtonColor = true,
+			Font = Enum.Font.GothamBold,
+			TextSize = 12,
+			TextColor3 = CREAM_AMBER,
+			Text = "BUY",
+			Parent = row,
+		}, {
+			create("UICorner", { CornerRadius = UDim.new(0, 6) }),
+		})
+		buyBtn.Activated:Connect(function()
+			BuyMarketFishRequest:FireServer({ id = entry.id })
+		end)
+	end
+	if #marketStock == 0 then
+		local empty = create("TextLabel", {
+			Name = "Empty",
+			Size = UDim2.new(1, 0, 0, 24),
+			BackgroundTransparency = 1,
+			Font = Enum.Font.Gotham,
+			TextSize = 12,
+			TextColor3 = TEXT_MUTED,
+			Text = "No fish for sale.",
+			Parent = buyScroll,
+		})
+	end
+end
+
+local function setCoolerTab(tab: string)
+	coolerTab = tab
+	local isBuy = (tab == "buy")
+	buyFrame.Visible = isBuy
+	-- show/hide cooler controls
+	gridHolder.Visible = not isBuy
+	rotateButton.Visible = not isBuy
+	inspector.Visible = not isBuy
+	pendingSlot.Visible = (not isBuy) and (inventory.pending ~= nil)
+	sellAllButton.Visible = (not isBuy) and (coolerMode == "sell")
+	sellButton.Visible = (not isBuy) and (coolerMode == "sell")
+	if isBuy then
+		renderMarketStock()
+	end
+	-- tab styles
+	tabSell.BackgroundColor3 = if not isBuy then NOIR_CHARCOAL else NOIR_BAR_BG
+	tabSell.TextColor3 = if not isBuy then CREAM_AMBER else TEXT_MUTED
+	tabBuy.BackgroundColor3 = if isBuy then NOIR_CHARCOAL else NOIR_BAR_BG
+	tabBuy.TextColor3 = if isBuy then CREAM_AMBER else TEXT_MUTED
+end
+
 local function updateHud()
 	coolerButton.Text = string.format("COOLER\n%d/%d", inventory.used, inventory.maxCells)
 	panelCount.Text = string.format("%d / %d cells", inventory.used, inventory.maxCells)
+	sellAllButton.BackgroundColor3 = if #inventory.fish > 0 then DANGER_RUST else NOIR_CHARCOAL
+	sellAllButton.TextColor3 = if #inventory.fish > 0 then CREAM_AMBER else DISABLED_TEXT
 end
 
 local function setRotateEnabled(enabled: boolean)
@@ -569,6 +1290,11 @@ local function setMoveEnabled(enabled: boolean)
 	moveButton.TextColor3 = if enabled then CREAM_AMBER else DISABLED_TEXT
 end
 
+local function setSellEnabled(enabled: boolean)
+	sellButton.BackgroundColor3 = if enabled then GOLD else NOIR_CHARCOAL
+	sellButton.TextColor3 = if enabled then NOIR_SLATE else DISABLED_TEXT
+end
+
 local function updateInspector()
 	local fish = selectedFish()
 	local cfg = fish and FishConfig.Get(fish.fishId) or nil
@@ -582,10 +1308,12 @@ local function updateInspector()
 		setRotateEnabled(false)
 		setDiscardEnabled(false)
 		setMoveEnabled(false)
+		setSellEnabled(false)
 		return
 	end
 
-	inspName.Text = cfg.name
+	local mutatedPrefix = if fish.isMutated == true then "[Mutated] " else ""
+	inspName.Text = mutatedPrefix .. cfg.name
 	inspName.TextColor3 = CREAM_AMBER
 
 	local rarityName = fish.rarity or cfg.rarity
@@ -604,6 +1332,7 @@ local function updateInspector()
 	setRotateEnabled(isPendingSelected or isMovingSelectedFish)
 	setDiscardEnabled(true)
 	setMoveEnabled(fish ~= nil and not isPendingSelected)
+	setSellEnabled(fish ~= nil and not isPendingSelected)
 end
 
 local function getCellSize(): number
@@ -612,8 +1341,16 @@ local function getCellSize(): number
 	return math.clamp(size, MIN_CELL_SIZE, MAX_CELL_SIZE)
 end
 
+local function tabBarVisible(): boolean
+	return tabBar.Visible
+end
+
 local function getGridTop(): number
-	return if pendingSlot.Visible then 104 else 40
+	local base = if pendingSlot.Visible then 104 else 40
+	if tabBar.Visible then
+		base += 44
+	end
+	return base
 end
 
 local refresh: () -> ()
@@ -689,8 +1426,16 @@ local function onCellActivated(cellX: number, cellY: number)
 	end
 	isMovingSelectedFish = false
 	pressedCell = nil
-	clearSelection()
-	refresh()
+	-- Clear the ghost preview immediately; defer the grid rebuild so we do not
+	-- destroy the clicked cell button mid-gesture. The server's InventorySync
+	-- will re-render the grid (and clear the pending banner) on arrival.
+	if ghostFrame and ghostFrame.Parent then
+		ghostFrame.Visible = false
+	end
+	task.defer(function()
+		clearSelection()
+		refresh()
+	end)
 end
 
 local function previewCellCoords(): (number?, number?)
@@ -724,6 +1469,9 @@ local function renderGrid()
 	local totalWidth = gridWidth * cellSize + (gridWidth - 1) * GRID_GAP
 	local totalHeight = gridHeight * cellSize + (gridHeight - 1) * GRID_GAP
 
+	if pendingSlot.Visible then
+		pendingSlot.Position = UDim2.new(0.5, 0, 0, (if tabBar.Visible then 44 + 44 else 44))
+	end
 	gridHolder.Position = UDim2.new(0.5, 0, 0, gridTop)
 	gridHolder.Size = UDim2.new(0, totalWidth, 0, totalHeight)
 
@@ -731,6 +1479,9 @@ local function renderGrid()
 	local gridBottom = gridTop + totalHeight
 	rotateButton.Position = UDim2.new(0.5, 0, 0, gridBottom + 8)
 	inspector.Position = UDim2.new(0.5, 0, 0, gridBottom + 8 + ROTATE_BUTTON_HEIGHT + 8)
+
+	-- SELL ALL sits cleanly below the inspector box in the vertical flow.
+	sellAllButton.Position = UDim2.new(0.5, 0, 0, gridBottom + 8 + ROTATE_BUTTON_HEIGHT + 8 + INSPECTOR_HEIGHT + 10)
 
 	local function cellSizeOf(fishId: string): (number, number)
 		return getFishSize(fishId)
@@ -1142,19 +1893,37 @@ local function updatePanelScale()
 	end
 end
 
-local function setPanelOpen(open: boolean)
+local function setPanelOpen(open: boolean, mode: string?)
 	panelOpen = open
 	panel.Visible = open
 	playerGui:SetAttribute("CoolerOpen", open)
-	if open then
+		if open then
+		coolerMode = mode or "inspect"
+		coolerTab = "sell"
+		panelTitle.Text = if coolerMode == "sell" then "PASAR IKAN" else "COOLER"
 		if inventory.pending and selectedUid == nil then
 			selectedUid = inventory.pending.uid
 			heldRotated = false
 			isMovingSelectedFish = false
 		end
 		updatePanelScale()
+		tabBar.Visible = (coolerMode == "sell")
+		sellButton.Visible = (coolerMode == "sell")
+		sellAllButton.Visible = (coolerMode == "sell")
+		buyFrame.Visible = false
+		gridHolder.Visible = true
+		rotateButton.Visible = true
+		inspector.Visible = true
+		pendingSlot.Visible = inventory.pending ~= nil
+		setCoolerTab("sell")
 		refresh()
 	else
+		coolerMode = "inspect"
+		coolerTab = "sell"
+		tabBar.Visible = false
+		buyFrame.Visible = false
+		sellButton.Visible = false
+		sellAllButton.Visible = false
 		clearSelection()
 	end
 end
@@ -1256,6 +2025,58 @@ moveButton.Activated:Connect(function()
 	updateHoverFromCursor()
 end)
 
+sellButton.Activated:Connect(function()
+	local fish = selectedFish()
+	if not fish then
+		return
+	end
+	if inventory.pending and fish.uid == inventory.pending.uid then
+		return
+	end
+	SellFishRequest:FireServer({ uid = fish.uid, marketId = "Stall" })
+end)
+
+sellAllButton.Activated:Connect(function()
+	if #inventory.fish == 0 then
+		return
+	end
+	SellFishRequest:FireServer({ uid = "ALL", marketId = "Stall" })
+end)
+
+barterClose.Activated:Connect(function()
+	barterModal.Visible = false
+	bombPicker.Visible = false
+	poisonPicker.Visible = false
+	playerGui:SetAttribute("BarterOpen", false)
+end)
+
+bombButton.Activated:Connect(function()
+	if countMatchingFish(wantedBombSpeciesId) <= 0 then
+		return
+	end
+	poisonPicker.Visible = false
+	populatePicker(bombPicker, wantedBombSpeciesId, "Bomb")
+	bombPicker.Visible = not bombPicker.Visible
+end)
+
+poisonButton.Activated:Connect(function()
+	if countMatchingFish(wantedPoisonSpeciesId) <= 0 then
+		return
+	end
+	bombPicker.Visible = false
+	populatePicker(poisonPicker, wantedPoisonSpeciesId, "Poison")
+	poisonPicker.Visible = not poisonPicker.Visible
+end)
+
+tabSell.Activated:Connect(function()
+	setCoolerTab("sell")
+	refresh()
+end)
+
+tabBuy.Activated:Connect(function()
+	setCoolerTab("buy")
+end)
+
 gridHolder.MouseLeave:Connect(function()
 	hoveredCell = nil
 	updateGhostPreview()
@@ -1267,9 +2088,33 @@ UserInputService.InputChanged:Connect(function(input: InputObject)
 	end
 end)
 
+local function isNearStall(stallName: string, maxDist: number): boolean
+	local character = player.Character
+	local root = character and character:FindFirstChild("HumanoidRootPart")
+	local stall = Workspace:FindFirstChild(stallName)
+	if not (root and root:IsA("BasePart") and stall and stall:IsA("BasePart")) then
+		-- Can't determine distance; don't auto-close.
+		return true
+	end
+	return (root.Position - stall.Position).Magnitude <= maxDist
+end
+
 RunService.RenderStepped:Connect(function()
 	if panelOpen then
 		updateHoverFromCursor()
+		if coolerMode == "sell" and not isNearStall("PasarIkan", 22) then
+			setPanelOpen(false)
+		end
+	end
+	if barterModal.Visible then
+		if not isNearStall("BlackMarketNPC", 22) then
+			barterModal.Visible = false
+			bombPicker.Visible = false
+			poisonPicker.Visible = false
+			playerGui:SetAttribute("BarterOpen", false)
+		else
+			updateBarterCountdown()
+		end
 	end
 end)
 
@@ -1277,7 +2122,13 @@ UserInputService.InputBegan:Connect(function(input: InputObject, gameProcessed: 
 	if gameProcessed then
 		return
 	end
-	if input.KeyCode == Enum.KeyCode.B then
+	if input.KeyCode == Enum.KeyCode.One then
+		setActiveSlot(1)
+	elseif input.KeyCode == Enum.KeyCode.Two then
+		setActiveSlot(2)
+	elseif input.KeyCode == Enum.KeyCode.Three then
+		setActiveSlot(3)
+	elseif input.KeyCode == Enum.KeyCode.B then
 		setPanelOpen(not panelOpen)
 	elseif panelOpen and input.KeyCode == Enum.KeyCode.R then
 		rotateSelected()
@@ -1319,6 +2170,7 @@ InventorySync.OnClientEvent:Connect(function(payload: any)
 					x = math.floor(tonumber(entry.x) or 0),
 					y = math.floor(tonumber(entry.y) or 0),
 					rotated = entry.rotated == true,
+					isMutated = entry.isMutated == true,
 				})
 			end
 		end
@@ -1334,9 +2186,21 @@ InventorySync.OnClientEvent:Connect(function(payload: any)
 			rarity = if typeof(payload.pending.rarity) == "string" then payload.pending.rarity else nil,
 			zoneId = if typeof(payload.pending.zoneId) == "string" then payload.pending.zoneId else "",
 			basePrice = tonumber(payload.pending.basePrice) or 0,
+			isMutated = payload.pending.isMutated == true,
 		}
 	end
 	inventory.pending = pendingData
+
+	local consumables = (payload and payload.consumables) or { bombs = 0, poisons = 0 }
+	inventory.bombs = tonumber(payload.bombs or consumables.bombs) or (inventory and inventory.bombs) or 0
+	inventory.poisons = tonumber(payload.poisons or consumables.poisons) or (inventory and inventory.poisons) or 0
+	updateBarterCounts()
+	updateBarterTradeUI()
+	updateHotbar()
+
+	if payload.cash ~= nil then
+		setCash(payload.cash)
+	end
 
 	-- A selected fish may have been discarded, placed, or released.
 	if selectedUid and not findFish(selectedUid) then
@@ -1351,5 +2215,100 @@ InventorySync.OnClientEvent:Connect(function(payload: any)
 end)
 
 playerGui:SetAttribute("CoolerOpen", false)
+playerGui:SetAttribute("ActiveHotbarSlot", 1)
+updateBarterCounts()
+updateBarterTradeUI()
+updateHotbar()
 refresh()
 RequestInventory:FireServer({})
+
+CashSync.OnClientEvent:Connect(function(payload: any)
+	if typeof(payload) == "table" then
+		setCash(payload.cash)
+	end
+end)
+
+OpenCooler.OnClientEvent:Connect(function(payload: any)
+	local mode = "inspect"
+	if typeof(payload) == "table" and typeof(payload.mode) == "string" then
+		mode = payload.mode
+	end
+	-- Close the Black Market modal first so only one modal is open.
+	barterModal.Visible = false
+	bombPicker.Visible = false
+	poisonPicker.Visible = false
+	playerGui:SetAttribute("BarterOpen", false)
+	setPanelOpen(true, mode)
+	panel.Visible = true
+	playerGui:SetAttribute("CoolerOpen", true)
+end)
+
+OpenBarter.OnClientEvent:Connect(function(payload: any)
+	if typeof(payload) == "table" then
+		if typeof(payload.wantedBomb) == "table" then
+			wantedBombSpeciesId = if typeof(payload.wantedBomb.speciesId) == "string" then payload.wantedBomb.speciesId else wantedBombSpeciesId
+			wantedBombSpeciesName = if typeof(payload.wantedBomb.speciesName) == "string" then payload.wantedBomb.speciesName else wantedBombSpeciesName
+		end
+		if typeof(payload.wantedPoison) == "table" then
+			wantedPoisonSpeciesId = if typeof(payload.wantedPoison.speciesId) == "string" then payload.wantedPoison.speciesId else wantedPoisonSpeciesId
+			wantedPoisonSpeciesName = if typeof(payload.wantedPoison.speciesName) == "string" then payload.wantedPoison.speciesName else wantedPoisonSpeciesName
+		end
+		if typeof(payload.nextRotationAt) == "number" then
+			nextRotationAt = payload.nextRotationAt
+		end
+	end
+	updateBarterWanted()
+	updateBarterCountdown()
+	updateBarterTradeUI()
+	-- Close the cooler panel first so only one modal is open.
+	setPanelOpen(false)
+	barterModal.Visible = true
+	bombPicker.Visible = false
+	poisonPicker.Visible = false
+	playerGui:SetAttribute("BarterOpen", true)
+	playerGui:SetAttribute("CoolerOpen", false)
+	updateBarterCounts()
+	updateHotbar()
+end)
+
+BarterResult.OnClientEvent:Connect(function(payload: any)
+	if typeof(payload) ~= "table" then
+		return
+	end
+	bombPicker.Visible = false
+	poisonPicker.Visible = false
+	if payload.ok == true then
+		barterStatus.TextColor3 = Color3.fromRGB(120, 205, 130)
+		if typeof(payload.message) == "string" then
+			barterStatus.Text = payload.message
+		else
+			barterStatus.Text = "Trade complete."
+		end
+	else
+		barterStatus.TextColor3 = Color3.fromRGB(220, 120, 100)
+		if typeof(payload.message) == "string" then
+			barterStatus.Text = payload.message
+		else
+			barterStatus.Text = "Trade failed."
+		end
+	end
+	updateBarterCounts()
+	updateBarterTradeUI()
+	updateHotbar()
+end)
+
+MarketStockSync.OnClientEvent:Connect(function(payload: any)
+	if typeof(payload) ~= "table" or typeof(payload.stock) ~= "table" then
+		return
+	end
+	local newList = {}
+	for _, entry in ipairs(payload.stock) do
+		if typeof(entry) == "table" and typeof(entry.id) == "string" then
+			table.insert(newList, entry)
+		end
+	end
+	marketStock = newList
+	if buyFrame.Visible then
+		renderMarketStock()
+	end
+end)

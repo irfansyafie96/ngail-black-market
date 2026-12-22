@@ -27,11 +27,11 @@ A Roblox multiplayer fishing game with a black-market economy. Players catch str
 | ZoneId | Display name | Habitat | Fish |
 | --- | --- | --- | --- |
 | `KolamParit` | Kolam Parit | Freshwater pond / drain | `ikan_sepat` (Ikan Sepat), `ikan_haruan` (Ikan Haruan), `ikan_keli` (Ikan Keli) |
-| `SungaiDalam` | Sungai Dalam | Deep river | `ikan_baung` (Ikan Baung), `ikan_toman` (Ikan Toman) |
+| `SungaiDalam` | Sungai Dalam | Deep river | `ikan_baung` (Ikan Baung), `ikan_toman` (Ikan Toman), `ikan_patin` (Ikan Patin) |
 | `Swamp` | Swamp | Mangrove (future) | - |
-| `HiddenCove` | Hidden Cove | Sea cove (future) | - |
+| `HiddenCove` | Hidden Cove | Sea cove (future) | `ikan_kelah` (Ikan Kelah) |
 
-Zone events (explosives/poison) affect one zone for 60–90 seconds only. Fish ids are Malay snake_case (`ikan_sepat`, `ikan_haruan`, `ikan_keli`, `ikan_baung`, `ikan_toman`); `name` is the Malay display name.
+Zone events (explosives/poison) affect one zone for 60–90 seconds only. Fish ids are Malay snake_case (`ikan_sepat`, `ikan_haruan`, `ikan_keli`, `ikan_baung`, `ikan_toman`, `ikan_patin`, `ikan_kelah`); `name` is the Malay display name. Rarities: Common, Uncommon, Rare, Epic (Epic added for the Black Market distinct-wanted-species guarantee).
 
 ## Scope for Phases 0–7
 See `progress.md`. Phase 0 is the foundation only: docs, Rojo project, and shared config modules. No map, fishing scripts, or UI yet.

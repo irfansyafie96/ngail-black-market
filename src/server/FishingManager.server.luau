@@ -28,6 +28,7 @@ local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Network = require(Shared:WaitForChild("Network"))
 local FishConfig = require(Shared:WaitForChild("FishConfig"))
 local GearConfig = require(Shared:WaitForChild("GearConfig"))
+local KolamStateUtils = require(Shared:WaitForChild("KolamStateUtils"))
 
 local CastRequest = Network.Get("CastRequest") :: RemoteEvent
 local CastResult = Network.Get("CastResult") :: RemoteEvent
@@ -147,6 +148,19 @@ local function allowRequest(player: Player, remoteName: string): boolean
 	end
 	bucket.tokens -= 1
 	return true
+end
+
+-- Finds the tagged FishingZone part for a given zone id.
+local function findZonePart(zoneId: string): BasePart?
+	for _, object in ipairs(CollectionService:GetTagged(ZONE_TAG)) do
+		if object:IsA("BasePart") then
+			local zid = object:GetAttribute("ZoneId")
+			if zid == zoneId then
+				return object
+			end
+		end
+	end
+	return nil
 end
 
 -- Finds the tagged FishingZone part that contains the aim point.
@@ -358,12 +372,25 @@ local function startReeling(player: Player, cast: ActiveCast)
 				local pendingUid = nil
 				local coolerUsed = 0
 				local coolerMax = 0
+				-- Determine mutated status if the zone is poisoned.
+				local zonePart = findZonePart(cast.zoneId)
+				local poisoned = false
+				if zonePart then
+					poisoned = KolamStateUtils.IsPoisoned(zonePart:GetAttribute("PoisonedUntil"), os.clock())
+				end
+				local isMutated = KolamStateUtils.RollMutated(poisoned, math.random())
+				local finalValue = caughtFish.value
+				if isMutated then
+					finalValue = KolamStateUtils.GetMutatedValue(caughtFish.value)
+				end
+
 				local invResult = InventoryBridge:Invoke("AddPendingCatch", player, {
 					fishId = caughtFish.id,
 					weight = weight,
 					rarity = caughtFish.rarity,
 					zoneId = cast.zoneId,
-					basePrice = caughtFish.value,
+					basePrice = finalValue,
+					isMutated = isMutated,
 				})
 				if typeof(invResult) == "table" then
 					pending = invResult.pending == true
@@ -383,7 +410,7 @@ local function startReeling(player: Player, cast: ActiveCast)
 					fishId = caughtFish.id,
 					rarity = caughtFish.rarity,
 					weight = weight,
-					value = caughtFish.value,
+					value = finalValue,
 					zoneId = cast.zoneId,
 					zoneName = zoneName,
 					stored = false,
@@ -391,6 +418,7 @@ local function startReeling(player: Player, cast: ActiveCast)
 					pendingUid = pendingUid,
 					coolerUsed = coolerUsed,
 					coolerMax = coolerMax,
+					isMutated = isMutated,
 				})
 				return
 			end
@@ -449,7 +477,13 @@ local function startCast(player: Player, zoneId: string, rod: any, fish: any)
 
 		-- 3. Bite window: player must send action = "hook" before it closes
 		cast.phase = "Bite"
-		local biteUntil = os.clock() + rod.biteWindowSeconds
+		local zonePart = findZonePart(zoneId)
+		local spooked = false
+		if zonePart then
+			spooked = KolamStateUtils.IsSpooked(zonePart:GetAttribute("SpookedUntil"), os.clock())
+		end
+		local biteWindow = rod.biteWindowSeconds * KolamStateUtils.GetSpookedBiteMultiplier(spooked)
+		local biteUntil = os.clock() + biteWindow
 		FishingState:FireClient(player, {
 			castId = cast.castId,
 			state = "Bite",

@@ -20,6 +20,10 @@ const modules = {
 	GridUtils: join(shared, "GridUtils.luau"),
 	FishConfig: join(shared, "FishConfig.luau"),
 	GearConfig: join(shared, "GearConfig.luau"),
+	EconomyUtils: join(shared, "EconomyUtils.luau"),
+	BarterUtils: join(shared, "BarterUtils.luau"),
+	MarketUtils: join(shared, "MarketUtils.luau"),
+	KolamStateUtils: join(shared, "KolamStateUtils.luau"),
 };
 
 function buildPrelude() {
