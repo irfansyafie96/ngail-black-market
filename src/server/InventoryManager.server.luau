@@ -369,13 +369,11 @@ DiscardFish.OnServerEvent:Connect(function(player: Player, payload: any)
 end)
 
 PlacePendingFish.OnServerEvent:Connect(function(player: Player, payload: any)
-	print("[Ngail][Server] PlacePendingFish received", player.Name, payload)
 	if not allowRequest(player, "PlacePendingFish") then
 		return
 	end
 	local inv = getInventory(player)
-	local ok, reason = tryPlacePendingFish(player, payload)
-	print("[Ngail][Server] PlacePendingFish", if ok then "succeeded" else ("rejected: " .. tostring(reason)))
+	tryPlacePendingFish(player, payload)
 	sendSync(player, inv)
 end)
 

@@ -77,27 +77,30 @@ Use after every feature change. Test in Studio (Play Solo or local multiplayer).
 - [ ] `COOLER (used/max)` HUD button is visible top-right and opens the cooler panel; B key also opens/closes it.
 - [ ] Catch Card has `STORE` and `RELEASE` buttons instead of `OK`.
 - [ ] Cooler grid is 6x4 for the starter box and shows occupied fish in fish colors.
-- [ ] Tapping a fish selects it (cream-amber stroke); tapping it again cancels.
-- [ ] With a fish selected, empty cells stay neutral dark slate; a translucent ghost footprint preview appears over the hovered (PC) or pressed (mobile) cell, muted teal when it fits and rust red when it does not or overlaps.
-- [ ] Tapping a teal cell moves the fish there; tapping a rust cell does nothing and the server snapshot keeps the fish where it was.
-- [ ] `ROTATE` button and R key rotate the held fish 90 degrees; the silhouette rotates (Rotation 90/0) and dimensions swap (1x2 <-> 2x1) immediately in the pending slot, inspector, and ghost preview.
-- [ ] Inspector shows name, rarity badge, `Weight  X.XX kg`, `Size  WxH`, `Base price  RM X`, and a working 44px `DISCARD` button.
-- [ ] Discarding removes the fish and updates `used/max`.
+- [x] Tapping a fish selects it (cream-amber stroke); tapping it again cancels.
+- [x] With a fish selected, empty cells stay neutral dark slate; a translucent ghost footprint preview appears over the hovered (PC) or pressed (mobile) cell, muted teal when it fits and rust red when it does not or overlaps.
+- [x] Tapping a teal cell moves the fish there; tapping a rust cell does nothing and the server snapshot keeps the fish where it was.
+- [x] `ROTATE` button and R key rotate the held fish 90 degrees; the silhouette rotates (Rotation 90/0) and dimensions swap (1x2 <-> 2x1) immediately in the pending slot, inspector, and ghost preview.
+- [x] Inspector shows name, rarity badge, `Weight  X.XX kg`, `Size  WxH`, `Base price  RM X`, and a working 44px `DISCARD` button.
+- [x] Discarding removes the fish and updates `used/max`.
 - [ ] Catch Card shows a grid size badge (e.g. `1x2`) and `Stored in Cooler (used/max)` in teal, or `Cooler Full — Released!` in light rust when the cooler is full.
 - [ ] Catching a fish creates a pending catch instead of auto-storing; the Catch Card offers `STORE` and `RELEASE`.
 - [ ] `STORE` opens the cooler with the pending fish pre-selected; tapping a valid cell places it and clears pending.
 - [ ] `RELEASE` discards the pending catch without placing it.
 - [ ] A pending slot is visible in the cooler while a fish waits, with readable name, weight, and size.
 - [ ] Placed tiles render as one continuous spanning tile (width x height) with a centered fish silhouette, short name, weight, and a single rarity-colored border.
-- [ ] `PlacePendingFish` with out-of-bounds or overlapping cells is rejected and pending remains.
+- [x] `PlacePendingFish` with out-of-bounds or overlapping cells is rejected and pending remains.
 - [ ] `ReleasePendingFish` with no pending catch is rejected.
-- [ ] `MoveFish` with out-of-bounds, fractional, NaN, or wrong-type fields is rejected and the client snaps back.
-- [ ] Moving or discarding another player's or an unknown `uid` is rejected and the client snaps back.
-- [ ] Selecting a fish then placing it on its own current cells is allowed.
+- [x] `MoveFish` with out-of-bounds, fractional, NaN, or wrong-type fields is rejected and the client snaps back.
+- [x] Moving or discarding another player's or an unknown `uid` is rejected and the client snaps back.
+- [x] Selecting a fish then placing it on its own current cells is allowed.
 - [ ] Grid size follows equipped box tier (6x4, 7x5, 8x6).
 - [ ] Opening the cooler blocks casting (`CoolerOpen` attribute).
-- [ ] Mobile layout: cells and buttons stay at least 44 px and the inspector fits on a small phone screen; the whole Cooler modal fits on short viewports via the responsive UIScale.
+- [x] Mobile layout: cells and buttons stay at least 44 px and the inspector fits on a small phone screen; the whole Cooler modal fits on short viewports via the responsive UIScale.
 - [ ] COOLER HUD button is compact with a crate icon and `used/max` counter; CAST button does not clip at the bottom edge.
+
+## Phase 2 deferred polish (later phase)
+- [ ] Better visual rarity differentiation on cooler tiles.
 
 ## Phase 3 — Economy & Black Market
 - [ ] Sell removes fish and adds the correct Cash (rounding correct).

@@ -425,7 +425,7 @@ local catchCard = create("TextButton", {
 	Name = "CatchCard",
 	AnchorPoint = Vector2.new(0.5, 0.5),
 	Position = UDim2.new(0.5, 0, 0.42, 0),
-	Size = UDim2.new(1, -32, 0, 160),
+	Size = UDim2.new(1, -32, 0, 176),
 	BackgroundColor3 = NOIR_SLATE,
 	BackgroundTransparency = 0.04,
 	BorderSizePixel = 0,
@@ -435,7 +435,7 @@ local catchCard = create("TextButton", {
 	Parent = screenGui,
 }, {
 	create("UICorner", { CornerRadius = UDim.new(0, 8) }),
-	create("UISizeConstraint", { MaxSize = Vector2.new(320, 160) }),
+	create("UISizeConstraint", { MaxSize = Vector2.new(320, 176) }),
 })
 
 local catchCardStroke = create("UIStroke", {
@@ -505,8 +505,8 @@ create("Frame", {
 local cardName = create("TextLabel", {
 	Name = "Name",
 	BackgroundTransparency = 1,
-	Position = UDim2.new(0, 104, 0, 8),
-	Size = UDim2.new(1, -118, 0, 24),
+	Position = UDim2.new(0, 104, 0, 4),
+	Size = UDim2.new(1, -118, 0, 18),
 	Font = Enum.Font.GothamBlack,
 	TextSize = 19,
 	TextColor3 = TEXT_LIGHT,
@@ -518,8 +518,8 @@ local cardName = create("TextLabel", {
 
 local cardBadge = create("Frame", {
 	Name = "RarityBadge",
-	Position = UDim2.new(0, 104, 0, 34),
-	Size = UDim2.new(0, 70, 0, 20),
+	Position = UDim2.new(0, 104, 0, 22),
+	Size = UDim2.new(0, 70, 0, 18),
 	BackgroundColor3 = Color3.fromRGB(200, 200, 200),
 	BorderSizePixel = 0,
 	Parent = catchCard,
@@ -540,8 +540,8 @@ local cardBadgeLabel = create("TextLabel", {
 
 local cardSizeBadge = create("Frame", {
 	Name = "SizeBadge",
-	Position = UDim2.new(0, 152, 0, 34),
-	Size = UDim2.new(0, 36, 0, 20),
+	Position = UDim2.new(0, 152, 0, 22),
+	Size = UDim2.new(0, 36, 0, 18),
 	BackgroundColor3 = NOIR_CHARCOAL,
 	BorderSizePixel = 0,
 	Parent = catchCard,
@@ -564,8 +564,8 @@ local cardSizeLabel = create("TextLabel", {
 local cardZone = create("TextLabel", {
 	Name = "Zone",
 	BackgroundTransparency = 1,
-	Position = UDim2.new(0, 104, 0, 57),
-	Size = UDim2.new(1, -118, 0, 13),
+	Position = UDim2.new(0, 104, 0, 46),
+	Size = UDim2.new(1, -118, 0, 12),
 	Font = Enum.Font.Gotham,
 	TextSize = 11,
 	TextColor3 = Color3.fromRGB(150, 156, 162),
@@ -577,8 +577,8 @@ local cardZone = create("TextLabel", {
 local cardWeight = create("TextLabel", {
 	Name = "Weight",
 	BackgroundTransparency = 1,
-	Position = UDim2.new(0, 104, 0, 71),
-	Size = UDim2.new(1, -118, 0, 16),
+	Position = UDim2.new(0, 104, 0, 64),
+	Size = UDim2.new(1, -118, 0, 14),
 	Font = Enum.Font.Gotham,
 	TextSize = 13,
 	TextColor3 = Color3.fromRGB(205, 210, 215),
@@ -590,8 +590,8 @@ local cardWeight = create("TextLabel", {
 local cardPrice = create("TextLabel", {
 	Name = "Price",
 	BackgroundTransparency = 1,
-	Position = UDim2.new(0, 104, 0, 88),
-	Size = UDim2.new(1, -118, 0, 18),
+	Position = UDim2.new(0, 104, 0, 82),
+	Size = UDim2.new(1, -118, 0, 16),
 	Font = Enum.Font.GothamBold,
 	TextSize = 15,
 	TextColor3 = GOLD,
@@ -603,7 +603,7 @@ local cardPrice = create("TextLabel", {
 local cardStored = create("TextLabel", {
 	Name = "Stored",
 	BackgroundTransparency = 1,
-	Position = UDim2.new(0, 104, 0, 107),
+	Position = UDim2.new(0, 104, 0, 102),
 	Size = UDim2.new(1, -118, 0, 14),
 	Font = Enum.Font.GothamBold,
 	TextSize = 11,
@@ -614,13 +614,13 @@ local cardStored = create("TextLabel", {
 	Parent = catchCard,
 })
 
--- STORE / RELEASE buttons (Theme A).
+-- STORE / RELEASE buttons (aligned with cooler inspector MOVE / DISCARD).
 local cardStoreButton = create("TextButton", {
 	Name = "Store",
-	AnchorPoint = Vector2.new(1, 0),
-	Position = UDim2.new(1, -108, 0, 123),
-	Size = UDim2.new(0, 84, 0, 27),
-	BackgroundColor3 = NOIR_CHARCOAL,
+	AnchorPoint = Vector2.new(0, 1),
+	Position = UDim2.new(0, 10, 1, -10),
+	Size = UDim2.new(0.5, -14, 0, 36),
+	BackgroundColor3 = TEAL,
 	BorderSizePixel = 0,
 	AutoButtonColor = true,
 	Font = Enum.Font.GothamBold,
@@ -629,15 +629,15 @@ local cardStoreButton = create("TextButton", {
 	Text = "STORE",
 	Parent = catchCard,
 }, {
-	create("UICorner", { CornerRadius = UDim.new(0, 4) }),
+	create("UICorner", { CornerRadius = UDim.new(0, 6) }),
 	create("UIStroke", { Color = BRASS, Thickness = 1.5, Transparency = 0.1 }),
 })
 
 local cardReleaseButton = create("TextButton", {
 	Name = "Release",
-	AnchorPoint = Vector2.new(1, 0),
-	Position = UDim2.new(1, -14, 0, 123),
-	Size = UDim2.new(0, 84, 0, 27),
+	AnchorPoint = Vector2.new(1, 1),
+	Position = UDim2.new(1, -10, 1, -10),
+	Size = UDim2.new(0.5, -14, 0, 36),
 	BackgroundColor3 = DANGER_RUST,
 	BorderSizePixel = 0,
 	AutoButtonColor = true,
@@ -647,7 +647,7 @@ local cardReleaseButton = create("TextButton", {
 	Text = "RELEASE",
 	Parent = catchCard,
 }, {
-	create("UICorner", { CornerRadius = UDim.new(0, 4) }),
+	create("UICorner", { CornerRadius = UDim.new(0, 6) }),
 	create("UIStroke", { Color = BRASS, Thickness = 1.5, Transparency = 0.25 }),
 })
 

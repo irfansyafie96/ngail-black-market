@@ -3,6 +3,23 @@
 ## Current milestone
 **Phase 2 — Cooler Grid Inventory** (implemented, needs in-Studio Play test). Phase 1 still also needs Play test.
 
+## Recent changes (catch-result card alignment with cooler inspector)
+- **Catch card layout:** aligned the catch-result card with the cooler inspector: full-width 50/50 `STORE` / `RELEASE` row (36px, bottom padding 10, 6px corners), `STORE` in muted teal and `RELEASE` in rust red.
+- **Spacing:** increased the card height and added vertical gaps between the badge row, zone, weight, price, and `Pending in Cooler (X/24)` so nothing clips.
+- **Checks:** `node tests/run.mjs` (55 checks) and `rojo build` pass.
+
+## Recent changes (Phase 2 cooler UI refinement: inspect/move + inspector layout)
+- **Inspect vs Move:** clicking a placed fish selects it for inspection only (`selectedUid`, `isMovingSelectedFish = false`); it does not start `GhostPreview`. A dedicated `MOVE` button in the inspector sets `isMovingSelectedFish = true` and activates the live `GhostPreview` cursor tracker. `MOVE` is disabled for pending catches because they are already in placement mode.
+- **Cursor tracker:** replaced per-cell hover listeners with grid-level `updateHoverFromCursor`, driven by `UserInputService.InputChanged` and `RunService.RenderStepped`, for smooth `GhostPreview` movement and `R` rotation.
+- **Selection visuals:** selected placed fish use a thicker/brighter cream-amber `UIStroke` border plus a subtle background highlight. While a selected fish is in Move mode, its original slot is dimmed with a muted border while `GhostPreview` follows the cursor.
+- **Inspector layout:** restructured into a vertical stack: header row (fish name left, rarity pill right), full-width stats block (`Weight`, `Size`, `Base price`), and a full-width 50/50 `MOVE` / `DISCARD` button row. `INSPECTOR_HEIGHT` increased so nothing clips.
+- **Reliability:** fixed the forward-reference nil call on `updatePanelScale` before `setPanelOpen`, and deferred `refresh()` in cell `MouseButton1Down`/`MouseEnter`/`MouseLeave` so grid rebuilds do not destroy a button mid-gesture.
+- **Cleanup:** removed temporary diagnostic `print` statements; only the startup ready print remains in `InventoryManager.server.luau`.
+- **Checks:** `node tests/run.mjs` passed (55 checks) and `rojo build` succeeded.
+
+## Deferred polish (later phase)
+- Better visual rarity differentiation on cooler tiles.
+
 ## Recent changes (Phase 2 cooler UI refinement: calm grid + ghost preview)
 - **Calm grid:** empty cooler cells stay neutral dark slate. A translucent ghost footprint preview (muted teal if it fits, rust red if blocked) is shown only over the hovered (PC) or pressed (mobile) cell.
 - **Spanning tiles:** each placed fish renders as one continuous tile spanning its `width x height` cells (accounting for `rotated`), with centered silhouette, `shortName`, weight, and a single rarity-colored border.
@@ -103,6 +120,8 @@
 - Temporary server-only test hook: Player attribute `DevRodTier` (clamped 1..3). Client reads it only to pick the aim ray length.
 - Reel bar UI theme is "Theme A" (Dredge / Noir Harbour): dark slate, aged brass border, muted teal progress, cream-amber needle. The action button, Catch Card, and cooler use the same theme.
 - Cooler footprints are rectangular `width x height` cells in `FishConfig`; rotation swaps them (see `GridUtils`).
+- Cooler inspect and Move are separate modes: click selects inspect; only the dedicated `MOVE` button enters Move mode and enables `GhostPreview`. `MOVE` is disabled for pending catches.
+- Cooler inspector uses vertical rows (header, full-width stats, 50/50 `MOVE`/`DISCARD`) to avoid clipping.
 - The cooler is in-memory only for now (Phase 5 adds DataStore). `InventoryManager` is the only writer of cooler state.
 - Currency is Malaysian Ringgit; display text uses `RM` (for example `RM 28`). Fish `value` and prices stay as plain numbers in config.
 - Catch Card outer border is always brass; rarity color shows on the fish icon stroke and rarity badge. The card shows the zone display name beneath the badge.

@@ -20,6 +20,8 @@ local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local UserInputService = game:GetService("UserInputService")
 local Workspace = game:GetService("Workspace")
+local GuiService = game:GetService("GuiService")
+local RunService = game:GetService("RunService")
 
 local player = Players.LocalPlayer
 local playerGui = player:WaitForChild("PlayerGui")
@@ -57,7 +59,7 @@ local GRID_TOP = 40
 local MAX_CELL_SIZE = 42
 local MIN_CELL_SIZE = 22
 local ROTATE_BUTTON_HEIGHT = 40
-local INSPECTOR_HEIGHT = 112
+local INSPECTOR_HEIGHT = 140
 local MAX_PANEL_WIDTH = 320
 local MAX_PANEL_HEIGHT = 480
 local PANEL_SCALE_MIN = 0.72
@@ -355,7 +357,7 @@ local inspName = create("TextLabel", {
 	Name = "Name",
 	BackgroundTransparency = 1,
 	Position = UDim2.new(0, 10, 0, 8),
-	Size = UDim2.new(1, -110, 0, 20),
+	Size = UDim2.new(1, -84, 0, 20),
 	Font = Enum.Font.GothamBlack,
 	TextSize = 15,
 	TextColor3 = TEXT_MUTED,
@@ -418,8 +420,8 @@ local inspSize = create("TextLabel", {
 local inspPrice = create("TextLabel", {
 	Name = "Price",
 	BackgroundTransparency = 1,
-	Position = UDim2.new(0, 10, 0, 68),
-	Size = UDim2.new(1, -144, 0, 18),
+	Position = UDim2.new(0, 10, 0, 70),
+	Size = UDim2.new(1, -20, 0, 18),
 	Font = Enum.Font.GothamBold,
 	TextSize = 14,
 	TextColor3 = GOLD,
@@ -429,11 +431,29 @@ local inspPrice = create("TextLabel", {
 	Parent = inspector,
 })
 
+local moveButton = create("TextButton", {
+	Name = "Move",
+	AnchorPoint = Vector2.new(0, 1),
+	Position = UDim2.new(0, 10, 1, -10),
+	Size = UDim2.new(0.5, -14, 0, 36),
+	BackgroundColor3 = NOIR_CHARCOAL,
+	BorderSizePixel = 0,
+	AutoButtonColor = true,
+	Font = Enum.Font.GothamBold,
+	TextSize = 13,
+	TextColor3 = CREAM_AMBER,
+	Text = "MOVE",
+	Parent = inspector,
+}, {
+	create("UICorner", { CornerRadius = UDim.new(0, 6) }),
+	create("UIStroke", { Color = BRASS, Thickness = 1.5, Transparency = 0.1 }),
+})
+
 local discardButton = create("TextButton", {
 	Name = "Discard",
 	AnchorPoint = Vector2.new(1, 1),
 	Position = UDim2.new(1, -10, 1, -10),
-	Size = UDim2.new(0, 104, 0, 44),
+	Size = UDim2.new(0.5, -14, 0, 36),
 	BackgroundColor3 = DANGER_RUST,
 	BorderSizePixel = 0,
 	AutoButtonColor = true,
@@ -462,6 +482,7 @@ local inventory = {
 
 local selectedUid: string? = nil
 local heldRotated = false
+local isMovingSelectedFish = false
 local panelOpen = false
 local hoveredCell: { x: number, y: number }? = nil
 local pressedCell: { x: number, y: number }? = nil
@@ -515,8 +536,12 @@ end
 local function clearSelection()
 	selectedUid = nil
 	heldRotated = false
+	isMovingSelectedFish = false
 	hoveredCell = nil
 	pressedCell = nil
+	if ghostFrame and ghostFrame.Parent then
+		ghostFrame.Visible = false
+	end
 end
 
 local function buildOccupancy(): { [string]: string }
@@ -539,6 +564,11 @@ local function setDiscardEnabled(enabled: boolean)
 	discardButton.TextColor3 = if enabled then CREAM_AMBER else DISABLED_TEXT
 end
 
+local function setMoveEnabled(enabled: boolean)
+	moveButton.BackgroundColor3 = if enabled then TEAL else NOIR_CHARCOAL
+	moveButton.TextColor3 = if enabled then CREAM_AMBER else DISABLED_TEXT
+end
+
 local function updateInspector()
 	local fish = selectedFish()
 	local cfg = fish and FishConfig.Get(fish.fishId) or nil
@@ -551,6 +581,7 @@ local function updateInspector()
 		inspPrice.Text = ""
 		setRotateEnabled(false)
 		setDiscardEnabled(false)
+		setMoveEnabled(false)
 		return
 	end
 
@@ -569,8 +600,10 @@ local function updateInspector()
 	inspSize.Text = string.format("Size  %dx%d%s", width, height, if heldRotated then "  (rotated)" else "")
 	inspPrice.Text = string.format("Base price  RM %d", math.floor((tonumber(fish.basePrice) or cfg.value) + 0.5))
 
-	setRotateEnabled(true)
+	local isPendingSelected = fish and inventory.pending and fish.uid == inventory.pending.uid
+	setRotateEnabled(isPendingSelected or isMovingSelectedFish)
 	setDiscardEnabled(true)
+	setMoveEnabled(fish ~= nil and not isPendingSelected)
 end
 
 local function getCellSize(): number
@@ -585,8 +618,9 @@ end
 
 local refresh: () -> ()
 
+local updateGhostPreview: (number?, number?) -> ()
+
 local function onCellActivated(cellX: number, cellY: number)
-	print("[Ngail][UI] cell clicked", cellX, cellY, heldRotated, inventory.pending and inventory.pending.uid or nil)
 	if not panelOpen then
 		return
 	end
@@ -597,6 +631,11 @@ local function onCellActivated(cellX: number, cellY: number)
 		if fish then
 			selectedUid = fish.uid
 			heldRotated = fish.rotated == true
+			isMovingSelectedFish = false
+			hoveredCell = nil
+			if ghostFrame and ghostFrame.Parent then
+				ghostFrame.Visible = false
+			end
 			refresh()
 		end
 		return
@@ -610,6 +649,24 @@ local function onCellActivated(cellX: number, cellY: number)
 	if owner and owner.uid == suid and heldRotated == srotated then
 		clearSelection()
 		refresh()
+		return
+	end
+
+	local isPendingSelected = inventory.pending and suid == inventory.pending.uid
+	local canPlaceNow = isPendingSelected or isMovingSelectedFish
+
+	if not canPlaceNow then
+		-- Inspect mode: selecting another placed fish does not move anything.
+		if owner then
+			selectedUid = owner.uid
+			heldRotated = owner.rotated == true
+			isMovingSelectedFish = false
+			hoveredCell = nil
+			if ghostFrame and ghostFrame.Parent then
+				ghostFrame.Visible = false
+			end
+			refresh()
+		end
 		return
 	end
 
@@ -630,6 +687,7 @@ local function onCellActivated(cellX: number, cellY: number)
 	else
 		MoveFish:FireServer({ uid = suid, x = cellX, y = cellY, rotated = heldRotated })
 	end
+	isMovingSelectedFish = false
 	pressedCell = nil
 	clearSelection()
 	refresh()
@@ -644,9 +702,18 @@ local function previewCellCoords(): (number?, number?)
 end
 
 local function renderGrid()
-	ghostFrame = nil
+	local preservedGhost = ghostFrame
+	if preservedGhost and preservedGhost.Parent == gridHolder then
+		preservedGhost.Parent = nil
+	end
 	for _, child in ipairs(gridHolder:GetChildren()) do
 		child:Destroy()
+	end
+	if preservedGhost then
+		preservedGhost.Parent = gridHolder
+		ghostFrame = preservedGhost
+	else
+		ghostFrame = nil
 	end
 
 	local gridTop = getGridTop()
@@ -696,10 +763,18 @@ local function renderGrid()
 			local strokeTransparency = 0.25
 
 			if owner and selected and owner.uid == selected.uid then
-				-- selected fish cells get a subtle cream highlight on the underlying grid
-				strokeColor = CREAM_AMBER
-				strokeThickness = 1
-				strokeTransparency = 0.4
+				if isMovingSelectedFish then
+					strokeColor = TEXT_MUTED
+					strokeThickness = 1
+					strokeTransparency = 0.45
+					backgroundColor = NOIR_BAR_BG
+				else
+					-- selected fish cells get a clear cream-amber highlight on the underlying grid
+					strokeColor = CREAM_AMBER
+					strokeThickness = 2
+					strokeTransparency = 0
+					backgroundColor = CREAM_AMBER:Lerp(NOIR_BAR_BG, 0.88)
+				end
 			end
 
 			local cellButton = create("TextButton", {
@@ -722,17 +797,7 @@ local function renderGrid()
 			end)
 			cellButton.MouseButton1Down:Connect(function()
 				pressedCell = { x = cellX, y = cellY }
-				updateGhostPreview()
-			end)
-			cellButton.MouseEnter:Connect(function()
-				hoveredCell = { x = cellX, y = cellY }
-				updateGhostPreview()
-			end)
-			cellButton.MouseLeave:Connect(function()
-				if hoveredCell and hoveredCell.x == cellX and hoveredCell.y == cellY then
-					hoveredCell = nil
-					updateGhostPreview()
-				end
+				updateGhostPreview(cellX, cellY)
 			end)
 		end
 	end
@@ -750,22 +815,41 @@ local function renderGrid()
 		local rarityInfo = FishConfig.RARITIES[rarityName]
 		local rarityColor = (rarityInfo and rarityInfo.color) or BRASS
 		local isSelected = (selected and selected.uid == fish.uid)
-		local border = if isSelected then CREAM_AMBER else rarityColor
-		local borderThickness = if isSelected then 2.5 else 1.5
+		local isMovingThis = isSelected and isMovingSelectedFish
+		local border = rarityColor
+		local borderThickness = 1.5
+		local borderTransparency = 0.05
+		local bgTransparency = 0.08
+		local tileColor = cfg.color
+		if isSelected then
+			if isMovingThis then
+				border = TEXT_MUTED
+				borderThickness = 1.5
+				borderTransparency = 0.35
+				bgTransparency = 0.45
+				tileColor = cfg.color
+			else
+				border = CREAM_AMBER
+				borderThickness = 3
+				borderTransparency = 0
+				bgTransparency = 0.04
+				tileColor = cfg.color:Lerp(CREAM_AMBER, 0.18)
+			end
+		end
 
 		local tile = create("Frame", {
 			Name = "FishTile_" .. fish.uid,
 			Position = UDim2.new(0, fish.x * step, 0, fish.y * step),
 			Size = UDim2.new(0, tileWidth, 0, tileHeight),
-			BackgroundColor3 = cfg.color,
-			BackgroundTransparency = 0.08,
+			BackgroundColor3 = tileColor,
+			BackgroundTransparency = bgTransparency,
 			BorderSizePixel = 0,
 			ZIndex = 4,
 			Active = false,
 			Parent = gridHolder,
 		}, {
 			create("UICorner", { CornerRadius = UDim.new(0, 6) }),
-			create("UIStroke", { Color = border, Thickness = borderThickness, Transparency = 0.05 }),
+			create("UIStroke", { Color = border, Thickness = borderThickness, Transparency = borderTransparency }),
 		})
 
 		-- Fish silhouette centered in the tile.
@@ -840,13 +924,8 @@ local function renderGrid()
 		})
 	end
 
-	-- Ghost footprint preview for the held/pending fish at the hovered/targeted cell.
-	if selected and selectedCfg then
-		local pcx, pcy = previewCellCoords()
-		if pcx ~= nil and pcy ~= nil then
-			createGhostFrame(pcx, pcy)
-		end
-	end
+	-- Keep ghost in sync with current hover state without rebuilding cells.
+	updateGhostPreview()
 end
 
 
@@ -880,9 +959,20 @@ local function updatePendingSlot()
 	pendingIcon:FindFirstChildOfClass("UIStroke").Color = (rarityInfo and rarityInfo.color) or BRASS
 end
 
-local function createGhostFrame(pcx: number, pcy: number): any
+local function ghostSubject(): (any?, any?, boolean)
 	local selected = selectedFish()
 	local selectedCfg = selected and FishConfig.Get(selected.fishId) or nil
+	if selected and selectedCfg then
+		local isPendingSelected = inventory.pending and inventory.pending.uid == selected.uid
+		if isPendingSelected or isMovingSelectedFish then
+			return selected, selectedCfg, heldRotated
+		end
+	end
+	return nil, nil, false
+end
+
+local function createGhostFrame(pcx: number, pcy: number): any
+	local subject, subjectCfg, rotated = ghostSubject()
 	local gridWidth = math.max(inventory.gridWidth, 1)
 	local gridHeight = math.max(inventory.gridHeight, 1)
 	local cellSize = getCellSize()
@@ -890,9 +980,9 @@ local function createGhostFrame(pcx: number, pcy: number): any
 	local occupied = buildOccupancy()
 	local valid = false
 	local gw, gh = 1, 1
-	if selected and selectedCfg then
-		valid = GridUtils.CanPlace(pcx, pcy, selectedCfg.width, selectedCfg.height, heldRotated, gridWidth, gridHeight, occupied, selected.uid)
-		gw, gh = GridUtils.GetRotatedSize(selectedCfg.width, selectedCfg.height, heldRotated)
+	if subject and subjectCfg then
+		valid = GridUtils.CanPlace(pcx, pcy, subjectCfg.width, subjectCfg.height, rotated, gridWidth, gridHeight, occupied, subject.uid)
+		gw, gh = GridUtils.GetRotatedSize(subjectCfg.width, subjectCfg.height, rotated)
 	end
 	local ghostWidth = gw * cellSize + (gw - 1) * GRID_GAP
 	local ghostHeight = gh * cellSize + (gh - 1) * GRID_GAP
@@ -920,7 +1010,7 @@ local function createGhostFrame(pcx: number, pcy: number): any
 		BackgroundColor3 = ghostColor,
 		BackgroundTransparency = 0.2,
 		BorderSizePixel = 0,
-		Rotation = if heldRotated then 90 else 0,
+		Rotation = if rotated then 90 else 0,
 		ZIndex = 8,
 		Parent = ghost,
 	}, {
@@ -944,19 +1034,23 @@ local function createGhostFrame(pcx: number, pcy: number): any
 	return ghost
 end
 
-local function updateGhostPreview()
+updateGhostPreview = function(x: number?, y: number?)
 	if not panelOpen then
 		return
 	end
-	local selected = selectedFish()
-	local selectedCfg = selected and FishConfig.Get(selected.fishId) or nil
-	if not (selected and selectedCfg) then
+	local subject, subjectCfg, rotated = ghostSubject()
+	local pcx, pcy
+	if x ~= nil and y ~= nil then
+		pcx, pcy = x, y
+	else
+		pcx, pcy = previewCellCoords()
+	end
+	if not (subject and subjectCfg) then
 		if ghostFrame and ghostFrame.Parent then
 			ghostFrame.Visible = false
 		end
 		return
 	end
-	local pcx, pcy = previewCellCoords()
 	if pcx == nil or pcy == nil then
 		if ghostFrame and ghostFrame.Parent then
 			ghostFrame.Visible = false
@@ -972,14 +1066,15 @@ local function updateGhostPreview()
 	local cellSize = getCellSize()
 	local step = cellSize + GRID_GAP
 	local occupied = buildOccupancy()
-	local valid = GridUtils.CanPlace(pcx, pcy, selectedCfg.width, selectedCfg.height, heldRotated, gridWidth, gridHeight, occupied, selected.uid)
-	local gw, gh = GridUtils.GetRotatedSize(selectedCfg.width, selectedCfg.height, heldRotated)
+	local valid = GridUtils.CanPlace(pcx, pcy, subjectCfg.width, subjectCfg.height, rotated, gridWidth, gridHeight, occupied, subject.uid)
+	local gw, gh = GridUtils.GetRotatedSize(subjectCfg.width, subjectCfg.height, rotated)
 	local ghostWidth = gw * cellSize + (gw - 1) * GRID_GAP
 	local ghostHeight = gh * cellSize + (gh - 1) * GRID_GAP
 	local ghostColor = if valid then TEAL else DANGER_RUST
 	ghostFrame.Position = UDim2.new(0, pcx * step, 0, pcy * step)
 	ghostFrame.Size = UDim2.new(0, ghostWidth, 0, ghostHeight)
 	ghostFrame.BackgroundColor3 = ghostColor
+	ghostFrame.ZIndex = 7
 	ghostFrame.Visible = true
 	local stroke = ghostFrame:FindFirstChildOfClass("UIStroke")
 	if stroke then
@@ -988,6 +1083,44 @@ local function updateGhostPreview()
 	local body = ghostFrame:FindFirstChild("GhostBody")
 	if body then
 		body.BackgroundColor3 = ghostColor
+		body.Rotation = if rotated then 90 else 0
+	end
+end
+
+local function updateHoverFromCursor()
+	if not panelOpen then
+		return
+	end
+	local subject = ghostSubject()
+	if not subject then
+		if ghostFrame and ghostFrame.Parent then
+			ghostFrame.Visible = false
+		end
+		return
+	end
+	if not (gridHolder and gridHolder.Parent) then
+		return
+	end
+	local mouseLoc = UserInputService:GetMouseLocation()
+	local inset = GuiService:GetGuiInset()
+	local pos = mouseLoc - inset
+	local rel = pos - gridHolder.AbsolutePosition
+	local cellSize = getCellSize()
+	local step = cellSize + GRID_GAP
+	local cols = math.max(inventory.gridWidth, 1)
+	local rows = math.max(inventory.gridHeight, 1)
+	local cx = math.floor(rel.X / step)
+	local cy = math.floor(rel.Y / step)
+	if cx < 0 or cy < 0 or cx >= cols or cy >= rows then
+		hoveredCell = nil
+		if ghostFrame and ghostFrame.Parent then
+			ghostFrame.Visible = false
+		end
+		return
+	end
+	if not hoveredCell or hoveredCell.x ~= cx or hoveredCell.y ~= cy then
+		hoveredCell = { x = cx, y = cy }
+		updateGhostPreview(cx, cy)
 	end
 end
 
@@ -1017,6 +1150,7 @@ local function setPanelOpen(open: boolean)
 		if inventory.pending and selectedUid == nil then
 			selectedUid = inventory.pending.uid
 			heldRotated = false
+			isMovingSelectedFish = false
 		end
 		updatePanelScale()
 		refresh()
@@ -1043,11 +1177,22 @@ if cam then
 end
 
 local function rotateSelected()
-	if not selectedFish() then
+	local selected = selectedFish()
+	if not selected then
+		return
+	end
+	local isPendingSelected = inventory.pending and selected.uid == inventory.pending.uid
+	if not (isPendingSelected or isMovingSelectedFish) then
 		return
 	end
 	heldRotated = not heldRotated
 	refresh()
+	local pcx, pcy = previewCellCoords()
+	if pcx ~= nil and pcy ~= nil then
+		updateGhostPreview(pcx, pcy)
+	else
+		updateGhostPreview()
+	end
 end
 
 local function discardSelected()
@@ -1073,6 +1218,7 @@ pendingSlot.Activated:Connect(function()
 	else
 		selectedUid = inventory.pending.uid
 		heldRotated = false
+		isMovingSelectedFish = false
 	end
 	refresh()
 end)
@@ -1087,7 +1233,45 @@ end)
 
 rotateButton.Activated:Connect(rotateSelected)
 
-discardButton.Activated:Connect(discardSelected)
+discardButton.Activated:Connect(function()
+	isMovingSelectedFish = false
+	hoveredCell = nil
+	if ghostFrame and ghostFrame.Parent then
+		ghostFrame.Visible = false
+	end
+	discardSelected()
+end)
+
+moveButton.Activated:Connect(function()
+	local fish = selectedFish()
+	if not fish then
+		return
+	end
+	if inventory.pending and fish.uid == inventory.pending.uid then
+		return
+	end
+	isMovingSelectedFish = true
+	hoveredCell = nil
+	refresh()
+	updateHoverFromCursor()
+end)
+
+gridHolder.MouseLeave:Connect(function()
+	hoveredCell = nil
+	updateGhostPreview()
+end)
+
+UserInputService.InputChanged:Connect(function(input: InputObject)
+	if input.UserInputType == Enum.UserInputType.MouseMovement then
+		updateHoverFromCursor()
+	end
+end)
+
+RunService.RenderStepped:Connect(function()
+	if panelOpen then
+		updateHoverFromCursor()
+	end
+end)
 
 UserInputService.InputBegan:Connect(function(input: InputObject, gameProcessed: boolean)
 	if gameProcessed then
@@ -1097,6 +1281,8 @@ UserInputService.InputBegan:Connect(function(input: InputObject, gameProcessed: 
 		setPanelOpen(not panelOpen)
 	elseif panelOpen and input.KeyCode == Enum.KeyCode.R then
 		rotateSelected()
+	elseif panelOpen and input.KeyCode == Enum.KeyCode.Escape then
+		setPanelOpen(false)
 	end
 end)
 

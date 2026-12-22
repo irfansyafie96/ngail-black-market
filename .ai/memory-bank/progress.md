@@ -28,6 +28,8 @@
 - `src/shared/GearConfig.luau`: cooler boxes are 6x4 (starter), 7x5, 8x6.
 - `src/server/InventoryManager.server.luau`: in-memory cooler, first-fit auto-placement, server validation, `InventorySync`, `MoveFish`, `DiscardFish`, `RequestInventory`, bridge for `FishingManager`.
 - `src/client/InventoryUI.client.luau`: Theme A cooler HUD button, modal grid, tap-to-select/place, rotation, inspector, discard.
+- Phase 2 cooler UI refinement: inspect/move separation, grid-level cursor tracker, vertical inspector layout, forward-reference and mid-click rebuild fixes, diagnostic prints removed. `node tests/run.mjs` (55 checks) and `rojo build` pass.
+- Catch-result card aligned with cooler inspector: 50/50 `STORE` / `RELEASE` row, teal/rust styling, and added vertical spacing.
 - `FishingUI` Catch Card now shows grid size and cooler result line; `CAST` stroke slightly brightened.
 
 ## Left to build
@@ -37,11 +39,12 @@
 - DataStore service and reconciliation.
 
 ## Known issues / gaps
-- Rojo is not installed locally; `src/` scripts are not in Studio yet, so the fishing loop cannot run until Rojo sync or manual copy.
+- Rojo is available via Rokit (`~/.rokit/bin/rojo`); `src/` still needs to be synced to Studio before Play testing.
 - Studio place "Place1" is not saved to cloud (`persistedToCloud: false`).
 - `DevRodTier` attribute is a temporary Phase 1 test hook (no shop/upgrade system yet).
 - No DataStore; catches are temporary session data and reset on rejoin.
-- Luau files have not been compiled here (no `luau` / `rojo` binary on the machine).
+- `rojo build` passes; the Luau CLI parse still fails at line 19 (`GetService` nil) without a Roblox runtime, which is expected.
+- Deferred polish (later phase): better visual rarity differentiation on cooler tiles.
 
 ## Evolution of decisions
 - Phase 0: normalized `{x, y}` fish shape cells; rotation at placement time. Linear tiers stored as `Owned*Tier`.
