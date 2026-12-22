@@ -20,7 +20,7 @@ A Roblox multiplayer fishing game with a black-market economy. Players catch str
 2. Catch a fish; the server decides species, size, and value.
 3. Place the fish into the equipped cooler box grid. Fish are Tetris shapes; they must fit without overlap.
 4. Sell fish at the market or from the caravan for Cash.
-5. Spend Cash on better rods (reach, reel speed, luck, zone access), bigger cooler boxes (4x3 -> 5x4 -> 6x5), and bigger caravans (more sale slots, better prices, faster buyers).
+5. Spend Cash on better rods (reach, reel speed, luck, zone access), bigger cooler boxes (6x4 -> 7x5 -> 8x6), and bigger caravans (more sale slots, better prices, faster buyers).
 6. Repeat to unlock deeper zones (`SungaiDalam`, `Swamp`, `HiddenCove`) and chase rare fish.
 
 ## Fishing zones

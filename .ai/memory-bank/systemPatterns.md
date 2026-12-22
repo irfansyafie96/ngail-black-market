@@ -5,11 +5,13 @@
 - **Shared.** Config and remote definitions are required by both sides from `ReplicatedStorage.Shared` (Rojo `src/shared`).
 - **Server** (`ServerScriptService.Server`, `src/server`):
   - `Bootstrap` — calls `Network.Init()` at startup.
-  - `FishingManager` — Phase 1 fishing state machine, zone detection, rod access, fish roll, session counters.
-  - Planned: PlayerDataService, InventoryService, MarketService, GearService, ZoneEventService.
+  	  - `FishingManager` — Phase 1 fishing state machine, zone detection, rod access, fish roll, session counters.
+	  - `InventoryManager` — Phase 2 in-memory cooler grid per player, first-fit auto-placement, server validation of `MoveFish` / `DiscardFish`, `InventorySync`, and the `NgailInventoryBridge` BindableFunction used by `FishingManager`.
+  - Planned: PlayerDataService, MarketService, GearService, ZoneEventService.
 - **Client** (`StarterPlayerScripts.Client`, `src/client`):
-  - `FishingUI` — Phase 1 UI (cast arc, bobber, tension reel, Catch Card, toast).
-  - Planned: InventoryUI, MarketUI, ShopUI, HUD.
+  	  - `FishingUI` — Phase 1 UI (cast arc, bobber, tension reel, Catch Card, toast).
+  - `InventoryUI` — Phase 2 cooler HUD button, modal grid, tap-to-select/place, rotation, inspector, discard.
+  - Planned: MarketUI, ShopUI, HUD.
 
 ## Zone pattern
 - Fishing zones are static `BasePart`s tagged `FishingZone` in `Workspace.Map` with attribute `ZoneId` (string: `KolamParit`, `SungaiDalam`, `Swamp`, `HiddenCove`). Display names: `Kolam Parit`, `Sungai Dalam`, `Swamp`, `Hidden Cove` (`FishConfig.ZONE_NAMES`).
@@ -29,7 +31,7 @@
   8. Client-only visuals: low-poly rod model welded to the right hand (`NgailFishingRodVisual`), bobber part at the aim point (anchored, red ball, bobs in Waiting, dips in Bite), and a thin line part from the rod tip to the bobber. All removed on Idle.
   9. Client Catch Card (center) replaces the catch toast: fish silhouette (fish `color`, rarity-colored border/badge), name, rarity, weight, base price. No auto-dismiss: the player dismisses it with the `OK` button, a tap/click on the card, or `E`, all after a 0.35s input guard (`CATCH_CARD_INPUT_GUARD`). `E` while the card is visible only dismisses the card. After a result the client sets `requireRelease` if the input was held and locks casting for 1.2s (`castLockUntil`), showing `WAIT` on the action button.
   10. Reel bar uses Theme A (Dredge / Noir Harbour): dark slate panel, aged brass border, muted teal progress fill, brass tension fill, cream-amber needle marker, rust danger band. Position stays bottom-left.
-- **Placement (Phase 2 planned):** client previews locally -> `PlaceFishRequest(uid, gridX, gridY, rotation)` -> server checks grid bounds, overlap against equipped box grid size, valid rotation -> updates `PlayerData.Cooler` -> `DataChanged`.
+- **Cooler placement (Phase 2):** `FishingManager` calls `InventoryManager` through `ServerStorage.NgailInventoryBridge:Invoke("AddCatch", player, catchData)` on every catch. `InventoryManager` uses `GridUtils.FirstFit` (unrotated then rotated) against the equipped box grid. Client moves use `MoveFish { uid, x, y, rotated }` and `DiscardFish { uid }`; the server validates ownership, integer bounds, and overlap (ignoring the moved fish's own cells), then sends `InventorySync`. `RequestInventory` lets the client ask for the snapshot after joining.
 - **Sell (Phase 3 planned):** `SellFishRequest(uid, marketId)` -> server checks fish is in cooler, market stock/slots, computes price from `FishConfig.value * caravan.PriceMultiplier` (rounded) -> adds `Cash` -> removes fish -> `DataChanged`.
 - **Buy gear (Phase 4 planned):** `BuyGearRequest(gearType, targetTier)` -> server checks `targetTier == ownedTier + 1` and `Cash >= price` -> deducts Cash -> raises owned tier -> `DataChanged`.
 
@@ -66,9 +68,11 @@ All remotes live under `ReplicatedStorage.Remotes` and are created by `Network.I
 | `CastResult` | RemoteEvent | S->C | - | 1 | `{ ok, reason?, castId? }` |
 | `FishingState` | RemoteEvent | S->C | - | 1 | `{ castId, state, zoneId?, tension?, progress?, danger?, sweetMin?, sweetMax?, biteWindowSeconds? }` |
 | `ReelInput` | RemoteEvent | C->S | 12/s | 1 | `{ castId, action: "hook"\|"hold"\|"release" }` |
-| `ReelResult` | RemoteEvent | S->C | - | 1 | `{ castId, ok, fishId?, rarity?, weight?, value?, zoneId?, reason? }` |
-| `PlaceFishRequest` | RemoteEvent | C->S | 5/s | 2 | `{ uid, gridX, gridY, rotation }` |
-| `RemoveFishRequest` | RemoteEvent | C->S | 5/s | 2 | `{ uid }` |
+| `ReelResult` | RemoteEvent | S->C | - | 1 | `{ castId, ok, fishId?, rarity?, weight?, value?, zoneId?, zoneName?, stored?, coolerUsed?, coolerMax?, reason? }` |
+| `RequestInventory` | RemoteEvent | C->S | 2/s | 2 | `{}` |
+| `InventorySync` | RemoteEvent | S->C | - | 2 | `{ gridWidth, gridHeight, used, maxCells, fish: { uid, fishId, weight, rarity, zoneId, basePrice, x, y, rotated } }` |
+| `MoveFish` | RemoteEvent | C->S | 5/s | 2 | `{ uid, x, y, rotated }` |
+| `DiscardFish` | RemoteEvent | C->S | 5/s | 2 | `{ uid }` |
 | `SellFishRequest` | RemoteEvent | C->S | 3/s | 3 | `{ uid, marketId }` |
 | `BuyGearRequest` | RemoteEvent | C->S | 2/s | 4 | `{ gearType: "Rod"\|"Box"\|"Caravan", targetTier }` |
 | `GetPlayerData` | RemoteFunction | C->S | 1/s | 5 | request `{}` -> response `{ ok, data }` |

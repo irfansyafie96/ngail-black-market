@@ -1,7 +1,16 @@
 # Active Context — Ngail: Black Market
 
 ## Current milestone
-**Phase 1 — Core Fishing Loop** (implemented, needs in-Studio Play test). Phase 2 is not started.
+**Phase 2 — Cooler Grid Inventory** (implemented, needs in-Studio Play test). Phase 1 still also needs Play test.
+
+## Recent changes (Phase 2 cooler grid inventory)
+- **Fish footprints:** each fish in `FishConfig.fish` now has `width` and `height` in cooler cells: Ikan Sepat 1x1, Ikan Haruan 1x2, Ikan Keli 1x2, Ikan Baung 2x2, Ikan Toman 1x3. Legacy `shape` / `size` / `GetShapeSize` removed. Shared pure `src/shared/GridUtils.luau` adds `GetRotatedSize`, `IsInsideGrid`, `GetCells`, `CellKey`, `BuildOccupancy`, `CanPlace`, `FirstFit`.
+- **Starter cooler is 6x4 (24 cells).** Box tiers grow to 7x5 (35) and 8x6 (48) in `GearConfig.Boxes`.
+- **Server inventory:** `src/server/InventoryManager.server.luau` keeps per-player in-memory inventories, auto-places each catch with first-fit (unrotated then rotated), and validates `MoveFish` and `DiscardFish` strictly on the server. It exposes `ServerStorage.NgailInventoryBridge` (`Invoke("AddCatch", player, catchData)`).
+- **Remotes:** `Network.luau` now declares `RequestInventory`, `InventorySync`, `MoveFish`, `DiscardFish` for Phase 2 and removes `PlaceFishRequest` / `RemoveFishRequest`. `ReelResult` carries `stored`, `coolerUsed`, `coolerMax`. `FishingManager` calls the bridge on catch and reports the result.
+- **Cooler UI:** `src/client/InventoryUI.client.luau` is a Theme A modal: `COOLER (used/max)` HUD button (B key), tap-to-select / tap-to-place grid, muted-teal valid and rust-red blocked highlights, `ROTATE (R)`, inspector (name, rarity badge, weight, size, `RM` price, `DISCARD`), and `CoolerOpen` attribute so `FishingUI` blocks casts while it is open.
+- **Catch Card:** shows a grid-size badge (e.g. `1x2`) and a line `Stored in Cooler (used/max)` in teal or `Cooler Full — Released!` in light rust. The `CAST` button brass stroke is slightly brightened for mobile visibility.
+- **Tests:** `tests/run.mjs` plus `tests/grid_utils.test.luau` and `tests/configs.test.luau` run pure Luau helpers with the Rokit Luau CLI (`rokit.toml` now includes `luau`).
 
 ## Recent changes (Phase 1 cosmetic polish pass)
 - **Currency is Malaysian Ringgit:** Catch Card shows `Base price  RM 28` instead of `$28`. Server catch print uses `base price RM 28` and includes the zone display name.
@@ -60,9 +69,10 @@
   - `FishConfig` fish use `minWeight` / `maxWeight`; server rolls weight (2 decimals) and sends `rarity` + `weight` in `ReelResult`.
 
 ## Next steps
-1. Sync `src/` to Studio (Rojo or manual copy) and Play test Phase 1: cast at Kolam Parit, hook, reel in the sweet spot, verify Catch Card (icon/badge/weight/price), OK button/tap/E dismiss and no auto-dismiss; verify easy fish darts are gentle and Ikan Toman darts hard; verify idle escape (~1.2s) and 3.5s slack escape; verify 1.2s cooldown (`Cooldown` + `WAIT`); verify `Escaped` toast, snap at >=100, Sungai Dalam rejection with tier 1, `DevRodTier=2` unlock; check reel bar + needle on a small phone screen.
-2. Tune balance if needed after play test.
-3. Proceed to Phase 2 only when the user asks.
+1. Sync `src/` to Studio (Rojo or manual copy) and Play test Phase 1 and Phase 2 together: cast, catch, check the cooler HUD, tap-to-select, valid/invalid highlights, `ROTATE`, `DISCARD`, the Catch Card cooler line and size badge, and a full cooler (`Cooler Full — Released!`).
+2. Verify no Lua errors in Output for both server and client, and test mobile layout for the cooler grid and inspector.
+3. Tune balance and layout if needed after Play test.
+4. Proceed to Phase 3 only when the user asks.
 
 ## Active decisions
 - Client sends `CastRequest { zoneId (hint only), aimPoint }`. Server detects the zone from the aim point; it never trusts `zoneId` or game results.
@@ -73,7 +83,9 @@
 - Fish ids are Malay snake_case (`ikan_sepat`, `ikan_haruan`, `ikan_keli`, `ikan_baung`, `ikan_toman`); `name` is the Malay display name.
 - Catch Card has no timer; player dismisses it with `OK`, a tap, or `E` (0.35s guard).
 - Temporary server-only test hook: Player attribute `DevRodTier` (clamped 1..3). Client reads it only to pick the aim ray length.
-- Reel bar UI theme is "Theme A" (Dredge / Noir Harbour): dark slate, aged brass border, muted teal progress, cream-amber needle. The action button and Catch Card use the same theme.
+- Reel bar UI theme is "Theme A" (Dredge / Noir Harbour): dark slate, aged brass border, muted teal progress, cream-amber needle. The action button, Catch Card, and cooler use the same theme.
+- Cooler footprints are rectangular `width x height` cells in `FishConfig`; rotation swaps them (see `GridUtils`).
+- The cooler is in-memory only for now (Phase 5 adds DataStore). `InventoryManager` is the only writer of cooler state.
 - Currency is Malaysian Ringgit; display text uses `RM` (for example `RM 28`). Fish `value` and prices stay as plain numbers in config.
 - Catch Card outer border is always brass; rarity color shows on the fish icon stroke and rarity badge. The card shows the zone display name beneath the badge.
 - Roadmap (Phases 0–7): 0 Foundation, 1 Core Fishing Loop, 2 Cooler Grid Inventory, 3 Economy & Black Market, 4 Gear Progression, 5 Persistence & Multiplayer, 6 Zone Events & World Systems, 7 Polish & Launch.

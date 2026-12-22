@@ -5,7 +5,7 @@
 | --- | --- | --- |
 | 0. Foundation | Memory Bank, Rojo project, shared Network/FishConfig/GearConfig | ✅ Done |
 | 1. Core Fishing Loop | Greybox Kolam Parit + Sungai Dalam map, Bootstrap, FishingManager state machine, FishingUI (cast arc, bobber, Theme A tension reel, Catch Card with OK button), Malay fish/zone names | 🟡 Implemented, needs Play test |
-| 2. Cooler Grid Inventory | Tetris placement, rotation, server validation, box tier grids, `DataChanged` | ⬜ Not started |
+| 2. Cooler Grid Inventory | Tetris placement, rotation, server validation, 6x4 starter grid, inventory remotes, cooler UI | 🟡 Implemented, needs Play test |
 | 3. Economy & Black Market | Market stall, sell flow, caravan sale slots, pricing, Cash | ⬜ Not started |
 | 4. Gear Progression | Shop, rod/box/caravan tier purchases, equip, zone unlocks | ⬜ Not started |
 | 5. Persistence & Multiplayer | DataStore load/save (pcall + UpdateAsync + retry + reconcile), `GetPlayerData`/`DataChanged`, leaderboard, world sync | ⬜ Not started |
@@ -22,9 +22,17 @@
   - Final polish pass: idle/slack escape (`Escaped`), faster slack drain, 1.2s post-catch/escape cooldown on server + client, input-release gate before a new cast, reel bar moved to bottom-left clear of the avatar, `minWeight`/`maxWeight` per fish with server-rolled weight sent in `ReelResult`.
   - UI, Content & Setting refinement pass: Malaysia setting in Memory Bank; zones renamed `DockPond` -> `KolamParit` and `DeepCreek` -> `SungaiDalam` with display names (`ZONE_NAMES`); Malay fish names and ids (`ikan_sepat` / Ikan Sepat, `ikan_haruan` / Ikan Haruan, `ikan_keli` / Ikan Keli, `ikan_baung` / Ikan Baung, `ikan_toman` / Ikan Toman); easy fish dart softer and less often (quadratic impulse, delay stretch); reel bar restyled to Theme A (slate + brass + muted teal + cream-amber needle); Catch Card auto-dismiss removed and `OK` button added (`E` and tap also dismiss after 0.35s). Studio water part `ZoneId` attributes updated to `KolamParit` and `SungaiDalam`.
 
+## What works (Phase 2, written, not yet Play tested)
+- `src/shared/GridUtils.luau`: pure grid helpers tested by `tests/grid_utils.test.luau`.
+- `src/shared/FishConfig.luau`: fish footprints `width`/`height` replace legacy `shape`/`size`.
+- `src/shared/GearConfig.luau`: cooler boxes are 6x4 (starter), 7x5, 8x6.
+- `src/server/InventoryManager.server.luau`: in-memory cooler, first-fit auto-placement, server validation, `InventorySync`, `MoveFish`, `DiscardFish`, `RequestInventory`, bridge for `FishingManager`.
+- `src/client/InventoryUI.client.luau`: Theme A cooler HUD button, modal grid, tap-to-select/place, rotation, inspector, discard.
+- `FishingUI` Catch Card now shows grid size and cooler result line; `CAST` stroke slightly brightened.
+
 ## Left to build
-- Studio Play test of Phase 1.
-- Everything in Phases 2–7.
+- Studio Play test of Phase 1 and Phase 2.
+- Everything in Phases 3–7.
 - Swamp and HiddenCove zones and fish entries.
 - DataStore service and reconciliation.
 

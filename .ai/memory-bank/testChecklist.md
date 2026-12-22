@@ -11,7 +11,7 @@ Use after every feature change. Test in Studio (Play Solo or local multiplayer).
 - [ ] Mobile layout: buttons are easy to tap, text is readable.
 
 ## Phase 0 — Foundation / Config
-- [ ] `FishConfig.fish` has 5 starter fish; each shape is normalized (min x = 0, min y = 0), no duplicate cells, `size` matches cells. Each fish has `rarity`, `minWeight` <= `maxWeight`, `difficulty`, `dartSpeed`.
+- [ ] `FishConfig.fish` has 5 starter fish; each fish has `width` and `height` in cooler cells (Ikan Sepat 1x1, Ikan Haruan 1x2, Ikan Keli 1x2, Ikan Baung 2x2, Ikan Toman 1x3). Each fish has `rarity`, `minWeight` <= `maxWeight`, `difficulty`, `dartSpeed`.
 - [ ] Every fish zone is a valid zone (`KolamParit`, `SungaiDalam`, `Swamp`, `HiddenCove`); `ZONE_NAMES` has display names for all of them.
 - [ ] Fish ids are `ikan_sepat`, `ikan_haruan`, `ikan_keli` (`KolamParit`); `ikan_baung`, `ikan_toman` (`SungaiDalam`), with display names `Ikan Sepat`, `Ikan Haruan`, `Ikan Keli`, `Ikan Baung`, `Ikan Toman`. No old English fish ids remain in `src/`.
 - [ ] `GearConfig` box grids are 4x3, 5x4, 6x5; prices and stats increase per tier.
@@ -74,11 +74,22 @@ Use after every feature change. Test in Studio (Play Solo or local multiplayer).
 - [ ] UI still works after respawning (`ResetOnSpawn = false`).
 
 ## Phase 2 — Cooler Grid Inventory
-- [ ] Fish cannot be placed outside the grid or overlapping another fish.
-- [ ] All 4 rotations validate correctly near edges.
-- [ ] Invalid rotation values are rejected.
-- [ ] Grid size follows equipped box tier (4x3, 5x4, 6x5).
-- [ ] Moving to a bigger box keeps existing fish valid; shrinking never drops fish.
+- [ ] `COOLER (used/max)` HUD button is visible top-left and opens the cooler panel; B key also opens/closes it.
+- [ ] Cooler grid is 6x4 for the starter box and shows occupied fish in fish colors.
+- [ ] Tapping a fish selects it (cream-amber stroke); tapping it again cancels.
+- [ ] With a fish selected, empty cells show muted teal when the fish fits and rust red when it does not or overlaps.
+- [ ] Tapping a teal cell moves the fish there; tapping a rust cell does nothing and the server snapshot keeps the fish where it was.
+- [ ] `ROTATE` button and R key rotate the held fish 90 degrees and the size label updates (e.g. 1x2 -> 2x1).
+- [ ] Inspector shows name, rarity badge, `Weight  X.XX kg`, `Size  WxH`, `Base price  RM X`, and a working 44px `DISCARD` button.
+- [ ] Discarding removes the fish and updates `used/max`.
+- [ ] Catch Card shows a grid size badge (e.g. `1x2`) and `Stored in Cooler (used/max)` in teal, or `Cooler Full — Released!` in light rust when the cooler is full.
+- [ ] Catching a fish that does not fit releases it (`stored = false`) without errors and still reports `coolerUsed` / `coolerMax`.
+- [ ] `MoveFish` with out-of-bounds, fractional, NaN, or wrong-type fields is rejected and the client snaps back.
+- [ ] Moving or discarding another player's or an unknown `uid` is rejected and the client snaps back.
+- [ ] Selecting a fish then placing it on its own current cells is allowed.
+- [ ] Grid size follows equipped box tier (6x4, 7x5, 8x6).
+- [ ] Opening the cooler blocks casting (`CoolerOpen` attribute).
+- [ ] Mobile layout: cells and buttons stay at least 44 px and the inspector fits on a small phone screen.
 
 ## Phase 3 — Economy & Black Market
 - [ ] Sell removes fish and adds the correct Cash (rounding correct).
