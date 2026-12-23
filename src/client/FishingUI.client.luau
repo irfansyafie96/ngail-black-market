@@ -40,6 +40,8 @@ local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Network = require(Shared:WaitForChild("Network"))
 local FishConfig = require(Shared:WaitForChild("FishConfig"))
 local GearConfig = require(Shared:WaitForChild("GearConfig"))
+local RarityStyleUtils = require(Shared:WaitForChild("RarityStyleUtils"))
+local UITheme = require(Shared:WaitForChild("UITheme"))
 
 local CastRequest = Network.Get("CastRequest")
 local UseBombRequest = Network.Get("UseBombRequest")
@@ -68,23 +70,27 @@ local ReelInput = Network.Get("ReelInput")
 local ReelResult = Network.Get("ReelResult")
 local ReleasePendingFish = Network.Get("ReleasePendingFish")
 
--- Colors
-local GOLD = Color3.fromRGB(232, 190, 80)
+-- Atmospheric nautical-slate theme shared with InventoryUI (see src/shared/UITheme.luau).
+local C = UITheme.Color
+local GOLD = C.Brass
 local RED = Color3.fromRGB(235, 70, 70)
-local PANEL_DARK = Color3.fromRGB(16, 18, 24)
-local TEXT_LIGHT = Color3.fromRGB(235, 235, 235)
+local PANEL_DARK = C.Backdrop
+local TEXT_LIGHT = C.Text
 
--- Theme A (Dredge / Noir Harbour): dark slate, aged brass, muted teal, cream-amber.
-local NOIR_SLATE = Color3.fromRGB(20, 24, 28)
-local NOIR_CHARCOAL = Color3.fromRGB(30, 35, 40)
-local NOIR_BAR_BG = Color3.fromRGB(13, 16, 19)
-local BRASS = Color3.fromRGB(176, 140, 78)
-local BRASS_BRIGHT = Color3.fromRGB(212, 174, 104)
+local NOIR_SLATE = C.Backdrop
+local NOIR_CHARCOAL = C.Surface
+local NOIR_BAR_BG = C.Recessed
+local BRASS = C.Brass
 local TEAL = Color3.fromRGB(62, 128, 126)
 local TEAL_BRIGHT = Color3.fromRGB(92, 168, 158)
-local CREAM_AMBER = Color3.fromRGB(255, 226, 166)
-local DANGER_RUST = Color3.fromRGB(170, 62, 52)
+local CREAM_AMBER = C.Cream
+local DANGER_RUST = C.Rust
 local TOXIC_GREEN = Color3.fromRGB(70, 214, 96)
+-- Soft white container border; saturated strokes stay reserved for rarity / selection / CTAs.
+local CONTAINER_STROKE = C.Border
+-- Action button face colors (shadow retints automatically).
+local ACTION_IDLE = UITheme.Variants.neutral.face
+local ACTION_WAIT = UITheme.Variants.disabled.face
 
 local REASON_TEXT: { [string]: string } = {
 	Cooldown = "Slow down.",
@@ -122,6 +128,11 @@ local function create(className: string, props: { [string]: any }, children: { I
 	return instance
 end
 
+-- Tactile buttons (backing shadow + sheen + press tween) come from UITheme.Button.
+local makeButton = UITheme.Button
+local corner = UITheme.Corner
+local softStroke = UITheme.SoftStroke
+
 ------------------------------------------------------------------------
 -- UI build
 ------------------------------------------------------------------------
@@ -140,13 +151,14 @@ local toastFrame = create("Frame", {
 	AnchorPoint = Vector2.new(0.5, 0),
 	Position = UDim2.new(0.5, 0, 0, 28),
 	Size = UDim2.new(1, -48, 0, 52),
-	BackgroundColor3 = Color3.fromRGB(18, 20, 26),
-	BackgroundTransparency = 0.06,
+	BackgroundColor3 = C.Surface,
+	BackgroundTransparency = 0.04,
 	BorderSizePixel = 0,
 	Visible = false,
 	Parent = screenGui,
 }, {
-	create("UICorner", { CornerRadius = UDim.new(0, 12) }),
+	corner(12),
+	softStroke(),
 	create("UISizeConstraint", { MaxSize = Vector2.new(420, 52) }),
 })
 
@@ -167,7 +179,7 @@ local toastLabel = create("TextLabel", {
 	Size = UDim2.new(1, -24, 1, 0),
 	Font = Enum.Font.GothamBold,
 	TextSize = 18,
-	TextColor3 = Color3.fromRGB(245, 245, 245),
+	TextColor3 = C.Text,
 	TextWrapped = true,
 	Text = "",
 	Parent = toastFrame,
@@ -207,23 +219,24 @@ local castPanel = create("Frame", {
 	AnchorPoint = Vector2.new(0.5, 0),
 	Position = UDim2.new(0.5, 0, 0, 96),
 	Size = UDim2.new(0, 260, 0, 16),
-	BackgroundColor3 = Color3.fromRGB(20, 22, 28),
-	BackgroundTransparency = 0.15,
+	BackgroundColor3 = C.Recessed,
+	BackgroundTransparency = 0.1,
 	BorderSizePixel = 0,
 	Visible = false,
 	Parent = screenGui,
 }, {
-	create("UICorner", { CornerRadius = UDim.new(0, 8) }),
+	corner(8),
+	softStroke(),
 })
 
 local castFill = create("Frame", {
 	Name = "Fill",
 	Size = UDim2.fromScale(0, 1),
-	BackgroundColor3 = Color3.fromRGB(220, 200, 130),
+	BackgroundColor3 = C.Brass,
 	BorderSizePixel = 0,
 	Parent = castPanel,
 }, {
-	create("UICorner", { CornerRadius = UDim.new(0, 8) }),
+	corner(8),
 })
 
 -- Bobber dip indicator
@@ -279,12 +292,13 @@ local biteBar = create("Frame", {
 	AnchorPoint = Vector2.new(0.5, 0),
 	Position = UDim2.new(0.5, 0, 0, 80),
 	Size = UDim2.new(0, 160, 0, 8),
-	BackgroundColor3 = Color3.fromRGB(20, 22, 28),
+	BackgroundColor3 = C.Recessed,
 	BorderSizePixel = 0,
 	Visible = false,
 	Parent = bobberPanel,
 }, {
-	create("UICorner", { CornerRadius = UDim.new(1, 0) }),
+	corner(4),
+	softStroke(),
 })
 
 local biteFill = create("Frame", {
@@ -320,14 +334,14 @@ local reelPanel = create("Frame", {
 	Position = UDim2.new(0, 16, 1, -24),
 	Size = UDim2.new(1, -190, 0, 74),
 	BackgroundColor3 = NOIR_SLATE,
-	BackgroundTransparency = 0.06,
+	BackgroundTransparency = UITheme.BACKDROP_TRANSPARENCY,
 	BorderSizePixel = 0,
 	Visible = false,
 	Parent = screenGui,
 }, {
-	create("UICorner", { CornerRadius = UDim.new(0, 6) }),
+	corner(12),
 	create("UISizeConstraint", { MaxSize = Vector2.new(340, 74) }),
-	create("UIStroke", { Color = BRASS, Thickness = 1.5, Transparency = 0.15 }),
+	create("UIStroke", { ApplyStrokeMode = Enum.ApplyStrokeMode.Border, Color = CONTAINER_STROKE, Thickness = 1, Transparency = 0.88 }),
 })
 
 local reelHint = create("TextLabel", {
@@ -367,7 +381,7 @@ local tensionBg = create("Frame", {
 	Parent = reelPanel,
 }, {
 	create("UICorner", { CornerRadius = UDim.new(0, 3) }),
-	create("UIStroke", { Color = BRASS, Thickness = 1, Transparency = 0.3 }),
+	create("UIStroke", { ApplyStrokeMode = Enum.ApplyStrokeMode.Border, Color = CONTAINER_STROKE, Thickness = 1, Transparency = 0.88 }),
 })
 
 local tensionFill = create("Frame", {
@@ -444,7 +458,7 @@ local progressBg = create("Frame", {
 	Parent = reelPanel,
 }, {
 	create("UICorner", { CornerRadius = UDim.new(1, 0) }),
-	create("UIStroke", { Color = BRASS, Thickness = 1, Transparency = 0.35 }),
+	create("UIStroke", { ApplyStrokeMode = Enum.ApplyStrokeMode.Border, Color = CONTAINER_STROKE, Thickness = 1, Transparency = 0.88 }),
 })
 
 local progressFill = create("Frame", {
@@ -457,69 +471,73 @@ local progressFill = create("Frame", {
 	create("UICorner", { CornerRadius = UDim.new(1, 0) }),
 })
 
--- Action button (bottom right, big for thumbs). Theme A: dark charcoal,
--- aged brass border, cream-amber text.
-local actionButton = create("TextButton", {
+-- Action button (bottom right, big for thumbs). Tactile: backing shadow + sheen,
+-- bold uppercase label, snappy press tween. State changes just set
+-- BackgroundColor3 / Text on the face; the shadow retints itself.
+local actionButton, actionButtonWrap = makeButton({
 	Name = "ActionButton",
 	AnchorPoint = Vector2.new(1, 1),
 	Position = UDim2.new(1, -24, 1, -28),
-	Size = UDim2.new(0, 144, 0, 92),
-	BackgroundColor3 = NOIR_CHARCOAL,
-	BorderSizePixel = 0,
-	AutoButtonColor = true,
-	Font = Enum.Font.GothamBlack,
-	TextSize = 24,
-	TextColor3 = CREAM_AMBER,
+	Size = UDim2.new(0, 148, 0, 96),
 	Text = "CAST",
+	TextSize = 24,
+	Variant = "neutral",
+	CornerRadius = 18,
+	Depth = 5,
 	Parent = screenGui,
-}, {
-	create("UICorner", { CornerRadius = UDim.new(0, 16) }),
-	create("UIStroke", { Color = BRASS_BRIGHT, Thickness = 2.5, Transparency = 0 }),
 })
+actionButton.TextColor3 = CREAM_AMBER
+local actionStroke = actionButton:FindFirstChildOfClass("UIStroke")
+if actionStroke then
+	actionStroke.Color = C.Brass
+	actionStroke.Transparency = 0.55
+	actionStroke.Thickness = 1.5
+end
 
--- Catch card (center): placeholder fish icon, name, rarity badge, zone name,
--- weight, base price in RM.
--- It stays on screen until the player presses the OK button, taps the card,
+-- Catch card (center): fish icon, name, rarity/size pills, zone, weight, base price.
+-- It stays on screen until the player presses STORE / RELEASE, taps the card,
 -- or presses E (all after a short input guard), so screenshots are easy.
 local catchCard = create("TextButton", {
 	Name = "CatchCard",
 	AnchorPoint = Vector2.new(0.5, 0.5),
 	Position = UDim2.new(0.5, 0, 0.42, 0),
-	Size = UDim2.new(1, -32, 0, 176),
-	BackgroundColor3 = NOIR_SLATE,
-	BackgroundTransparency = 0.04,
+	Size = UDim2.new(1, -32, 0, 232),
+	BackgroundColor3 = C.Backdrop,
+	BackgroundTransparency = UITheme.BACKDROP_TRANSPARENCY,
 	BorderSizePixel = 0,
 	AutoButtonColor = false,
 	Text = "",
 	Visible = false,
 	Parent = screenGui,
 }, {
-	create("UICorner", { CornerRadius = UDim.new(0, 8) }),
-	create("UISizeConstraint", { MaxSize = Vector2.new(320, 176) }),
+	corner(14),
+	create("UISizeConstraint", { MaxSize = Vector2.new(400, 232) }),
 })
 
 local catchCardStroke = create("UIStroke", {
-	Color = BRASS,
-	Thickness = 1.5,
-	Transparency = 0.1,
+	ApplyStrokeMode = Enum.ApplyStrokeMode.Border,
+	Color = CONTAINER_STROKE,
+	Thickness = 1,
+	Transparency = 0.88,
 	Parent = catchCard,
 })
 
 local cardIcon = create("Frame", {
 	Name = "Icon",
-	Position = UDim2.new(0, 14, 0, 24),
+	Position = UDim2.new(0, 16, 0, 20),
 	Size = UDim2.new(0, 76, 0, 76),
-	BackgroundColor3 = Color3.fromRGB(24, 26, 34),
+	BackgroundColor3 = C.Recessed,
 	BorderSizePixel = 0,
 	Parent = catchCard,
 }, {
-	create("UICorner", { CornerRadius = UDim.new(0, 12) }),
+	corner(14),
 })
 
 local cardIconStroke = create("UIStroke", {
-	Color = GOLD,
-	Thickness = 2,
-	Transparency = 0.2,
+	ApplyStrokeMode = Enum.ApplyStrokeMode.Border,
+	Color = CONTAINER_STROKE,
+	Thickness = 1,
+	Transparency = 0.82,
 	Parent = cardIcon,
 })
 
@@ -533,7 +551,7 @@ local cardTail = create("Frame", {
 	BorderSizePixel = 0,
 	Parent = cardIcon,
 }, {
-	create("UICorner", { CornerRadius = UDim.new(0, 4) }),
+	corner(4),
 })
 
 local cardBody = create("Frame", {
@@ -546,29 +564,29 @@ local cardBody = create("Frame", {
 	ZIndex = 2,
 	Parent = cardIcon,
 }, {
-	create("UICorner", { CornerRadius = UDim.new(1, 0) }),
+	corner(13),
 })
 
 create("Frame", {
 	Name = "Eye",
 	AnchorPoint = Vector2.new(0.5, 0.5),
-	Position = UDim2.new(0, 16, 0, -3),
+	Position = UDim2.new(0.28, 0, 0.36, 0),
 	Size = UDim2.new(0, 6, 0, 6),
 	BackgroundColor3 = Color3.fromRGB(20, 22, 28),
 	BorderSizePixel = 0,
 	ZIndex = 3,
 	Parent = cardBody,
 }, {
-	create("UICorner", { CornerRadius = UDim.new(1, 0) }),
+	corner(3),
 })
 
 local cardName = create("TextLabel", {
 	Name = "Name",
 	BackgroundTransparency = 1,
-	Position = UDim2.new(0, 104, 0, 4),
-	Size = UDim2.new(1, -118, 0, 18),
+	Position = UDim2.new(0, 108, 0, 14),
+	Size = UDim2.new(1, -124, 0, 28),
 	Font = Enum.Font.GothamBlack,
-	TextSize = 19,
+	TextSize = 24,
 	TextColor3 = TEXT_LIGHT,
 	TextXAlignment = Enum.TextXAlignment.Left,
 	TextTruncate = Enum.TextTruncate.AtEnd,
@@ -578,45 +596,69 @@ local cardName = create("TextLabel", {
 
 local cardBadge = create("Frame", {
 	Name = "RarityBadge",
-	Position = UDim2.new(0, 104, 0, 22),
-	Size = UDim2.new(0, 70, 0, 18),
+	Position = UDim2.new(0, 108, 0, 46),
+	Size = UDim2.new(0, 70, 0, 20),
 	BackgroundColor3 = Color3.fromRGB(200, 200, 200),
 	BorderSizePixel = 0,
 	Parent = catchCard,
 }, {
-	create("UICorner", { CornerRadius = UDim.new(1, 0) }),
+	corner(10),
 })
 
 local cardBadgeLabel = create("TextLabel", {
 	Name = "Label",
 	BackgroundTransparency = 1,
 	Size = UDim2.fromScale(1, 1),
-	Font = Enum.Font.GothamBold,
+	Font = Enum.Font.GothamBlack,
 	TextSize = 11,
 	TextColor3 = Color3.fromRGB(20, 20, 24),
 	Text = "COMMON",
 	Parent = cardBadge,
 })
 
+-- Modifier pill badge shown next to the rarity badge for Mutated catches.
+local cardMutBadge = create("Frame", {
+	Name = "MutatedBadge",
+	Position = UDim2.new(0, 184, 0, 46),
+	Size = UDim2.new(0, 72, 0, 20),
+	BackgroundColor3 = RarityStyleUtils.MUTATED.badge,
+	BorderSizePixel = 0,
+	Visible = false,
+	Parent = catchCard,
+}, {
+	corner(10),
+})
+
+local cardMutBadgeLabel = create("TextLabel", {
+	Name = "Label",
+	BackgroundTransparency = 1,
+	Size = UDim2.fromScale(1, 1),
+	Font = Enum.Font.GothamBlack,
+	TextSize = 10,
+	TextColor3 = RarityStyleUtils.MUTATED.badgeText,
+	Text = RarityStyleUtils.MUTATED.label,
+	Parent = cardMutBadge,
+})
+
 local cardSizeBadge = create("Frame", {
 	Name = "SizeBadge",
-	Position = UDim2.new(0, 152, 0, 22),
-	Size = UDim2.new(0, 36, 0, 18),
-	BackgroundColor3 = NOIR_CHARCOAL,
+	Position = UDim2.new(0, 184, 0, 46),
+	Size = UDim2.new(0, 38, 0, 20),
+	BackgroundColor3 = C.Recessed,
 	BorderSizePixel = 0,
 	Parent = catchCard,
 }, {
-	create("UICorner", { CornerRadius = UDim.new(0, 4) }),
-	create("UIStroke", { Color = BRASS, Thickness = 1, Transparency = 0.15 }),
+	corner(10),
+	softStroke(C.Border, 0.84),
 })
 
 local cardSizeLabel = create("TextLabel", {
 	Name = "Label",
 	BackgroundTransparency = 1,
 	Size = UDim2.fromScale(1, 1),
-	Font = Enum.Font.GothamBold,
+	Font = Enum.Font.GothamBlack,
 	TextSize = 11,
-	TextColor3 = CREAM_AMBER,
+	TextColor3 = C.TextMuted,
 	Text = "1x1",
 	Parent = cardSizeBadge,
 })
@@ -624,11 +666,11 @@ local cardSizeLabel = create("TextLabel", {
 local cardZone = create("TextLabel", {
 	Name = "Zone",
 	BackgroundTransparency = 1,
-	Position = UDim2.new(0, 104, 0, 46),
-	Size = UDim2.new(1, -118, 0, 12),
+	Position = UDim2.new(0, 108, 0, 74),
+	Size = UDim2.new(1, -124, 0, 14),
 	Font = Enum.Font.Gotham,
-	TextSize = 11,
-	TextColor3 = Color3.fromRGB(150, 156, 162),
+	TextSize = 12,
+	TextColor3 = C.TextMuted,
 	TextXAlignment = Enum.TextXAlignment.Left,
 	Text = "Kolam Parit",
 	Parent = catchCard,
@@ -637,11 +679,11 @@ local cardZone = create("TextLabel", {
 local cardWeight = create("TextLabel", {
 	Name = "Weight",
 	BackgroundTransparency = 1,
-	Position = UDim2.new(0, 104, 0, 64),
-	Size = UDim2.new(1, -118, 0, 14),
-	Font = Enum.Font.Gotham,
-	TextSize = 13,
-	TextColor3 = Color3.fromRGB(205, 210, 215),
+	Position = UDim2.new(0, 108, 0, 92),
+	Size = UDim2.new(1, -124, 0, 16),
+	Font = Enum.Font.GothamBold,
+	TextSize = 12,
+	TextColor3 = C.TextMuted,
 	TextXAlignment = Enum.TextXAlignment.Left,
 	Text = "Weight  0.00 kg",
 	Parent = catchCard,
@@ -650,10 +692,10 @@ local cardWeight = create("TextLabel", {
 local cardPrice = create("TextLabel", {
 	Name = "Price",
 	BackgroundTransparency = 1,
-	Position = UDim2.new(0, 104, 0, 82),
-	Size = UDim2.new(1, -118, 0, 16),
-	Font = Enum.Font.GothamBold,
-	TextSize = 15,
+	Position = UDim2.new(0, 108, 0, 112),
+	Size = UDim2.new(1, -124, 0, 26),
+	Font = Enum.Font.GothamBlack,
+	TextSize = 20,
 	TextColor3 = GOLD,
 	TextXAlignment = Enum.TextXAlignment.Left,
 	Text = "Base price  RM 0",
@@ -663,10 +705,10 @@ local cardPrice = create("TextLabel", {
 local cardStored = create("TextLabel", {
 	Name = "Stored",
 	BackgroundTransparency = 1,
-	Position = UDim2.new(0, 104, 0, 102),
-	Size = UDim2.new(1, -118, 0, 14),
+	Position = UDim2.new(0, 16, 0, 146),
+	Size = UDim2.new(1, -32, 0, 16),
 	Font = Enum.Font.GothamBold,
-	TextSize = 11,
+	TextSize = 12,
 	TextColor3 = TEAL_BRIGHT,
 	TextXAlignment = Enum.TextXAlignment.Left,
 	TextTruncate = Enum.TextTruncate.AtEnd,
@@ -674,41 +716,27 @@ local cardStored = create("TextLabel", {
 	Parent = catchCard,
 })
 
--- STORE / RELEASE buttons (aligned with cooler inspector MOVE / DISCARD).
-local cardStoreButton = create("TextButton", {
+-- STORE / RELEASE: crisp side-by-side tactile buttons (same style as the cooler inspector).
+local cardStoreButton = makeButton({
 	Name = "Store",
-	AnchorPoint = Vector2.new(0, 1),
-	Position = UDim2.new(0, 10, 1, -10),
-	Size = UDim2.new(0.5, -14, 0, 36),
-	BackgroundColor3 = TEAL,
-	BorderSizePixel = 0,
-	AutoButtonColor = true,
-	Font = Enum.Font.GothamBold,
-	TextSize = 13,
-	TextColor3 = CREAM_AMBER,
 	Text = "STORE",
+	TextSize = 15,
+	Variant = "teal",
+	AnchorPoint = Vector2.new(0, 1),
+	Position = UDim2.new(0, 14, 1, -14),
+	Size = UDim2.new(0.5, -21, 0, 48),
 	Parent = catchCard,
-}, {
-	create("UICorner", { CornerRadius = UDim.new(0, 6) }),
-	create("UIStroke", { Color = BRASS, Thickness = 1.5, Transparency = 0.1 }),
 })
 
-local cardReleaseButton = create("TextButton", {
+local cardReleaseButton = makeButton({
 	Name = "Release",
-	AnchorPoint = Vector2.new(1, 1),
-	Position = UDim2.new(1, -10, 1, -10),
-	Size = UDim2.new(0.5, -14, 0, 36),
-	BackgroundColor3 = DANGER_RUST,
-	BorderSizePixel = 0,
-	AutoButtonColor = true,
-	Font = Enum.Font.GothamBold,
-	TextSize = 13,
-	TextColor3 = CREAM_AMBER,
 	Text = "RELEASE",
+	TextSize = 15,
+	Variant = "danger",
+	AnchorPoint = Vector2.new(1, 1),
+	Position = UDim2.new(1, -14, 1, -14),
+	Size = UDim2.new(0.5, -21, 0, 48),
 	Parent = catchCard,
-}, {
-	create("UICorner", { CornerRadius = UDim.new(0, 6) }),
-	create("UIStroke", { Color = BRASS, Thickness = 1.5, Transparency = 0.25 }),
 })
 
 ------------------------------------------------------------------------
@@ -717,6 +745,11 @@ local cardReleaseButton = create("TextButton", {
 
 local CAST_COOLDOWN = 1.2
 local CATCH_CARD_INPUT_GUARD = 0.35
+-- Client-side tension prediction while awaiting authoritative server updates.
+local CLIENT_PREDICT_RISE = 32
+local CLIENT_PREDICT_DECAY = 36
+local ACTION_REEL_HOLD = TEAL
+local actionPressTween: Tween? = nil
 
 local status = "Idle" -- Idle | Casting | Waiting | Bite | Reeling
 
@@ -923,8 +956,9 @@ local function showCatchCard(
 )
 	local fish = FishConfig.Get(tostring(fishId))
 	local rarityName = (fish and fish.rarity) or (typeof(rarity) == "string" and rarity) or "Common"
-	local rarityInfo = FishConfig.RARITIES[rarityName]
-	local rarityColor = (rarityInfo and rarityInfo.color) or Color3.fromRGB(200, 200, 200)
+	local isMutatedNow = isMutated == true
+	local accent = RarityStyleUtils.GetBorderColor(rarityName, isMutatedNow)
+	local badge = RarityStyleUtils.GetBadge(rarityName)
 	local fishColor = (fish and fish.color) or Color3.fromRGB(190, 190, 190)
 	local weight = tonumber(weightValue) or 0
 	local zoneKey = tostring(zoneId or (fish and fish.zone) or "")
@@ -932,16 +966,42 @@ local function showCatchCard(
 		or FishConfig.ZONE_NAMES[zoneKey]
 		or zoneKey
 
+	-- Rarity styling: deep-slate card softly tinted by rarity. Saturated border only for
+	-- Rare / Epic / Mutated; Common / Uncommon keep the soft white edge.
+	local rarityKey = RarityStyleUtils.NormalizeRarity(rarityName)
+	local highlight = isMutatedNow or rarityKey == "Rare" or rarityKey == "Epic"
+	catchCard.BackgroundColor3 = RarityStyleUtils.GetTintColor(rarityName, isMutatedNow):Lerp(C.Backdrop, 0.55)
+	catchCardStroke.Color = if highlight then accent else CONTAINER_STROKE
+	catchCardStroke.Transparency = if highlight then 0.15 else 0.88
+	catchCardStroke.Thickness = if isMutatedNow then 2.5 elseif highlight then 1.5 else 1
 	cardBody.BackgroundColor3 = fishColor
 	cardTail.BackgroundColor3 = fishColor
-	cardIconStroke.Color = rarityColor
-	local mutatedPrefix = if isMutated == true then "[Mutated] " else ""
-	cardName.Text = mutatedPrefix .. ((fish and fish.name) or tostring(fishId))
-	cardBadge.BackgroundColor3 = rarityColor
-	cardBadgeLabel.Text = string.upper(rarityName)
-	local badgeWidth = #rarityName * 9 + 20
+	cardIconStroke.Color = if highlight then accent else CONTAINER_STROKE
+	cardIconStroke.Transparency = if highlight then 0.1 else 0.82
+	cardIconStroke.Thickness = if isMutatedNow then 2.5 elseif highlight then 2 else 1
+	cardName.Text = (fish and fish.name) or tostring(fishId)
+	cardName.TextColor3 = if isMutatedNow then RarityStyleUtils.MUTATED.text else TEXT_LIGHT
+	cardBadge.BackgroundColor3 = badge.backgroundColor
+	cardBadgeLabel.TextColor3 = badge.textColor
+	cardBadgeLabel.Text = badge.text
+	local badgeWidth = #badge.text * 9 + 20
 	cardBadge.Size = UDim2.new(0, badgeWidth, 0, 20)
-	cardSizeBadge.Position = UDim2.new(0, 104 + badgeWidth + 6, 0, 34)
+	cardBadge.Position = UDim2.new(0, 108, 0, 46)
+	local nextBadgeX = 108 + badgeWidth + 6
+	if isMutatedNow then
+		local mutBadge = RarityStyleUtils.GetMutatedBadge()
+		local mutWidth = #mutBadge.text * 7 + 14
+		cardMutBadge.Visible = true
+		cardMutBadge.BackgroundColor3 = mutBadge.backgroundColor
+		cardMutBadgeLabel.TextColor3 = mutBadge.textColor
+		cardMutBadgeLabel.Text = mutBadge.text
+		cardMutBadge.Size = UDim2.new(0, mutWidth, 0, 20)
+		cardMutBadge.Position = UDim2.new(0, nextBadgeX, 0, 46)
+		nextBadgeX += mutWidth + 6
+	else
+		cardMutBadge.Visible = false
+	end
+	cardSizeBadge.Position = UDim2.new(0, nextBadgeX, 0, 46)
 	cardSizeLabel.Text = string.format("%dx%d", (fish and fish.width) or 1, (fish and fish.height) or 1)
 	cardZone.Text = displayZone
 	cardWeight.Text = string.format("Weight  %.2f kg", weight)
@@ -990,6 +1050,29 @@ catchCard.Activated:Connect(function()
 	end
 end)
 
+local function setActionVisualHeld(held: boolean)
+	if actionPressTween then
+		actionPressTween:Cancel()
+		actionPressTween = nil
+	end
+	local goalPos = if held then UDim2.new(0, 0, 0, 4) else UDim2.new()
+	local info = TweenInfo.new(if held then 0.05 else 0.08, Enum.EasingStyle.Quad, Enum.EasingDirection.Out)
+	actionPressTween = TweenService:Create(actionButton, info, { Position = goalPos })
+	actionPressTween:Play()
+
+	if status == "Reeling" then
+		if held then
+			actionButton.BackgroundColor3 = ACTION_REEL_HOLD
+			actionButton.Text = "REELING"
+			actionButton.TextColor3 = C.Text
+		else
+			actionButton.BackgroundColor3 = ACTION_IDLE
+			actionButton.Text = "HOLD TO REEL"
+			actionButton.TextColor3 = CREAM_AMBER
+		end
+	end
+end
+
 local function setStatus(newStatus: string)
 	status = newStatus
 	bobToken += 1
@@ -1004,6 +1087,7 @@ local function setStatus(newStatus: string)
 		pulseToken += 1
 		tensionFill.BackgroundColor3 = BRASS
 		reelPanel.Visible = false
+		setActionVisualHeld(false)
 	end
 
 	if newStatus ~= "Waiting" and newStatus ~= "Bite" then
@@ -1035,16 +1119,16 @@ local function setStatus(newStatus: string)
 			actionButton.Text = "CAST"
 			actionButton.TextSize = 24
 		end
-		actionButton.BackgroundColor3 = NOIR_CHARCOAL
+		actionButton.BackgroundColor3 = ACTION_IDLE
 	elseif newStatus == "Casting" then
 		hideCatchCard()
 		actionButton.Text = "..."
 		actionButton.TextSize = 24
-		actionButton.BackgroundColor3 = NOIR_SLATE
+		actionButton.BackgroundColor3 = ACTION_WAIT
 	elseif newStatus == "Waiting" then
 		actionButton.Text = "..."
 		actionButton.TextSize = 24
-		actionButton.BackgroundColor3 = NOIR_SLATE
+		actionButton.BackgroundColor3 = ACTION_WAIT
 	elseif newStatus == "Bite" then
 		actionButton.Text = "HOOK!"
 		actionButton.TextSize = 24
@@ -1052,7 +1136,7 @@ local function setStatus(newStatus: string)
 	elseif newStatus == "Reeling" then
 		actionButton.Text = "HOLD TO REEL"
 		actionButton.TextSize = 20
-		actionButton.BackgroundColor3 = NOIR_CHARCOAL
+		actionButton.BackgroundColor3 = ACTION_IDLE
 		reelPanel.Visible = true
 	end
 end
@@ -1191,7 +1275,15 @@ end
 -- Smooth bars and world visuals every frame.
 RunService.RenderStepped:Connect(function(dt: number)
 	if status == "Reeling" then
-		local alpha = 1 - math.exp(-math.max(dt, 0) * 16)
+		local stepDt = math.min(math.max(dt, 0), 0.1)
+		-- Predictive tension step for instant visual feedback on press/release;
+		-- authoritative server FishingState overwrites targetTension at 20 Hz.
+		if inputHeld then
+			targetTension = math.clamp(targetTension + CLIENT_PREDICT_RISE * stepDt, 0, 100)
+		else
+			targetTension = math.clamp(targetTension - CLIENT_PREDICT_DECAY * stepDt, 0, 100)
+		end
+		local alpha = 1 - math.exp(-stepDt * 26)
 		shownTension += (targetTension - shownTension) * alpha
 		shownProgress += (targetProgress - shownProgress) * alpha
 		tensionFill.Size = UDim2.fromScale(math.clamp(shownTension / 100, 0, 1), 1)
@@ -1228,7 +1320,7 @@ end)
 -- Aiming and input
 ------------------------------------------------------------------------
 
-local function sendAction(action: string)
+local function sendAction(action: string, holding: boolean?)
 	if not currentCastId then
 		return
 	end
@@ -1236,7 +1328,11 @@ local function sendAction(action: string)
 		return
 	end
 	lastSentAction = action
-	ReelInput:FireServer({ castId = currentCastId, action = action })
+	local payload: { [string]: any } = { castId = currentCastId, action = action }
+	if holding ~= nil then
+		payload.holding = holding
+	end
+	ReelInput:FireServer(payload)
 end
 
 local function getRodReach(): number
@@ -1365,6 +1461,9 @@ local function onPressDown()
 	if playerGui:GetAttribute("BarterOpen") == true then
 		return
 	end
+	if inputHeld then
+		return
+	end
 	inputHeld = true
 	if activeSlot == 2 and status == "Idle" then
 		if bombsCount <= 0 then
@@ -1395,10 +1494,13 @@ local function onPressDown()
 		inputHeld = false
 		return
 	elseif status == "Idle" then
+		setActionVisualHeld(true)
 		tryCast()
 	elseif status == "Bite" then
-		sendAction("hook")
+		setActionVisualHeld(true)
+		sendAction("hook", true)
 	elseif status == "Reeling" then
+		setActionVisualHeld(true)
 		sendAction("hold")
 	end
 end
@@ -1406,13 +1508,22 @@ end
 local function onPressUp()
 	inputHeld = false
 	requireRelease = false
+	setActionVisualHeld(false)
 	if status == "Reeling" then
 		sendAction("release")
 	end
 end
 
-actionButton.MouseButton1Down:Connect(onPressDown)
-actionButton.MouseButton1Up:Connect(onPressUp)
+actionButton.InputBegan:Connect(function(input: InputObject)
+	if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+		onPressDown()
+	end
+end)
+actionButton.InputEnded:Connect(function(input: InputObject)
+	if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+		onPressUp()
+	end
+end)
 
 -- Returns true if the mouse is over any UI element (so a click there is never
 -- treated as a fishing press).
@@ -1434,8 +1545,8 @@ UserInputService.InputBegan:Connect(function(input: InputObject, gameProcessed: 
 			hideCatchCard()
 			return
 		end
-		-- Stall prompts take priority when nearby.
-		if isNearStallForE() then
+		-- Stall prompts take priority only while idle (never block E during Bite / Reeling).
+		if status == "Idle" and isNearStallForE() then
 			return
 		end
 		-- Block casting while any modal is open.
@@ -1451,7 +1562,10 @@ UserInputService.InputBegan:Connect(function(input: InputObject, gameProcessed: 
 end)
 
 UserInputService.InputEnded:Connect(function(input: InputObject, _gameProcessed: boolean)
-	if input.UserInputType == Enum.UserInputType.MouseButton1 or input.KeyCode == Enum.KeyCode.E then
+	if input.UserInputType == Enum.UserInputType.MouseButton1
+		or input.UserInputType == Enum.UserInputType.Touch
+		or input.KeyCode == Enum.KeyCode.E
+	then
 		onPressUp()
 	end
 end)
@@ -1512,8 +1626,15 @@ FishingState.OnClientEvent:Connect(function(payload: any)
 			payload.sweetMax,
 			not wasReeling
 		)
-		if not wasReeling and inputHeld then
-			sendAction("hold")
+		if not wasReeling then
+			if inputHeld then
+				-- Server already received holding=true on hook (if sent); avoid duplicate send.
+				lastSentAction = "hold"
+				setActionVisualHeld(true)
+			else
+				-- Player tapped and released before Reeling arrived; ensure server stops holding.
+				sendAction("release")
+			end
 		end
 	end
 end)
@@ -1559,7 +1680,7 @@ ReelResult.OnClientEvent:Connect(function(payload: any)
 	setStatus("Idle")
 	actionButton.Text = "WAIT"
 	actionButton.TextSize = 20
-	actionButton.BackgroundColor3 = NOIR_SLATE
+	actionButton.BackgroundColor3 = ACTION_WAIT
 	actionButton.TextColor3 = Color3.fromRGB(170, 170, 160)
 	task.delay(CAST_COOLDOWN, function()
 		if status == "Idle" then
@@ -1573,7 +1694,7 @@ ReelResult.OnClientEvent:Connect(function(payload: any)
 				actionButton.Text = "CAST"
 				actionButton.TextSize = 24
 			end
-			actionButton.BackgroundColor3 = NOIR_CHARCOAL
+			actionButton.BackgroundColor3 = ACTION_IDLE
 			actionButton.TextColor3 = CREAM_AMBER
 		end
 	end)

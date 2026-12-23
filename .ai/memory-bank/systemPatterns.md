@@ -2,7 +2,8 @@
 
 ## Architecture
 - **Server-authoritative.** Client sends intents; server validates and replies with results. Never trust client `Cash`, catch results, grid coordinates, or prices.
-- **Shared.** Config, remote definitions, and pure helpers are required by both sides from `ReplicatedStorage.Shared` (Rojo `src/shared`): `FishConfig`, `GearConfig`, `Network`, `GridUtils`, `EconomyUtils`, `BarterUtils`, `MarketUtils`, `KolamStateUtils`.
+- **Shared.** Config, remote definitions, and pure helpers are required by both sides from `ReplicatedStorage.Shared` (Rojo `src/shared`): `FishConfig`, `GearConfig`, `Network`, `GridUtils`, `EconomyUtils`, `BarterUtils`, `MarketUtils`, `KolamStateUtils`, `RarityStyleUtils`.
+- **Rarity styling (Phase 4A):** `RarityStyleUtils` is the single source of truth for fish UI colors. Each rarity has `accent` (border/accent bar), `tint` (subtle dark background), `badge`/`badgeText` (high-contrast pill), and `text` (readable accent text). `MUTATED` is a modifier that layers over any rarity with a toxic-green accent and a `[Mutated]` pill badge. `InventoryUI` and `FishingUI` read these colors on data events only; no per-frame UI polling.
 - **Server** (`ServerScriptService.Server`, `src/server`):
   - `Bootstrap` — calls `Network.Init()` at startup.
   	  - `FishingManager` — Phase 1 fishing state machine, zone detection, rod access, fish roll, session counters.

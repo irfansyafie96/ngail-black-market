@@ -99,8 +99,8 @@ Use after every feature change. Test in Studio (Play Solo or local multiplayer).
 - [x] Mobile layout: cells and buttons stay at least 44 px and the inspector fits on a small phone screen; the whole Cooler modal fits on short viewports via the responsive UIScale.
 - [ ] COOLER HUD button is compact with a crate icon and `used/max` counter; CAST button does not clip at the bottom edge.
 
-## Phase 2 deferred polish (later phase)
-- [ ] Better visual rarity differentiation on cooler tiles.
+## Phase 2 deferred polish (done in Phase 4A)
+- [x] Better visual rarity differentiation on cooler tiles (shared rarity tint + border, Phase 4A).
 
 ## Phase 3 — Economy & Black Market
 - [ ] Sell removes fish and adds the correct Cash (rounding correct).
@@ -110,6 +110,18 @@ Use after every feature change. Test in Studio (Play Solo or local multiplayer).
 - [ ] Cooler swap: dropping a pending or moved fish onto exactly one fish places it and moves the displaced fish to the pending slot; dropping onto 2+ fish shows a red ghost and rejects.
 - [ ] Pasar Ikan buy with a full cooler shows `Not enough cooler space for [Species] — sell or rearrange first!`, keeps the fish in stock, and does not deduct RM.
 - [ ] Poisoned kolam shows slow rising toxic-green bubbles that stop when the poison ends.
+
+## Phase 4A — Visual Rarity System & UI/UX Polish
+- [ ] Common = slate, Uncommon = emerald/teal, Rare = amber/gold, Epic = amethyst/purple across every fish UI.
+- [ ] Cooler fish tiles show a subtle rarity tint and crisp rarity border; mutated fish show a toxic-green border and corner dot.
+- [ ] Inspector shows a rarity pill and a `[Mutated]` pill badge for mutated fish; inspector border matches.
+- [ ] Pasar Ikan BUY rows show a rarity accent bar, rarity border, rarity-colored name, and uppercase rarity tag; SELL tab matches.
+- [ ] Black Market picker rows show rarity accent/border/text and a `[Mutated]` badge for mutated fish.
+- [ ] Catch Card background/border matches rarity; mutated catches show toxic-green border and `[Mutated]` pill.
+- [ ] Hotbar active slot has a warm-amber border and brighter slate background.
+- [ ] BOMB (orange-amber) and POISON (toxic-green) accents show when count > 0 and dim at 0.
+- [ ] Hotbar keybind badges show `1`, `2`, `3`; BOMB/POISON count pills are in the top-right.
+- [ ] No errors in Output; UI does not poll every frame.
 
 ## Phase 4 — Gear Progression
 - [ ] Buying next tier deducts exact price once.

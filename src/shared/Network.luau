@@ -46,8 +46,8 @@ Network.Remotes = {
 		direction = "ClientToServer",
 		rateLimitPerSecond = 12,
 		phase = 1,
-		requestType = "{ castId: number, action: 'hook'|'hold'|'release' }",
-		notes = "hook during Bite starts Reeling. hold/release toggle reeling during Reeling. Server owns tension, progress, and timing.",
+		requestType = "{ castId: number, action: 'hook'|'hold'|'release', holding: boolean? }",
+		notes = "hook during Bite starts Reeling (optional holding=true begins reeling held without a second round-trip). hold/release toggle reeling during Reeling. Server owns tension, progress, and timing.",
 	},
 	ReelResult = {
 		className = "RemoteEvent",

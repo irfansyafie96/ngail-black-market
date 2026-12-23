@@ -224,6 +224,7 @@ local function buildMarketStockPayload(): { any }
 			weight = entry.weight,
 			basePrice = entry.basePrice,
 			buyPrice = entry.buyPrice,
+			isMutated = entry.isMutated == true,
 		}
 	end
 	return payload
@@ -931,6 +932,7 @@ SellFishRequest.OnServerEvent:Connect(function(player: Player, payload: any)
 				basePrice = fish.basePrice,
 				buyPrice = MarketUtils.GetBuyPrice(fish.basePrice),
 				zoneId = fish.zoneId or (cfg and cfg.zone),
+				isMutated = fish.isMutated == true,
 			}
 			marketStock = MarketUtils.AddToMarketStock(marketStock, entry, MarketUtils.MAX_MARKET_STOCK)
 		end
@@ -1225,6 +1227,7 @@ BuyMarketFishRequest.OnServerEvent:Connect(function(player: Player, payload: any
 		rarity = stockEntry.rarity or cfg.rarity,
 		zoneId = stockEntry.zoneId or cfg.zone,
 		basePrice = tonumber(stockEntry.basePrice) or cfg.value,
+		isMutated = stockEntry.isMutated == true,
 		x = x,
 		y = y,
 		rotated = rotated == true,

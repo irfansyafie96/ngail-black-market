@@ -7,7 +7,7 @@
 | 1. Core Fishing Loop | Greybox Kolam Parit + Sungai Dalam map, Bootstrap, FishingManager state machine, FishingUI (cast arc, bobber, Theme A tension reel, Catch Card with OK button), Malay fish/zone names | 🟡 Implemented, needs Play test |
 | 2. Cooler Grid Inventory | Tetris placement, rotation, server validation, 6x4 starter grid, inventory remotes, cooler UI | 🟡 Implemented, needs Play test |
 | 3. Economy & Black Market | Market stall, sell flow, caravan sale slots, pricing, Cash | 🟡 Implemented, needs Play test |
-| 4. Gear Progression | Shop, rod/box/caravan tier purchases, equip, zone unlocks | ⬜ Not started |
+| 4. Gear Progression | Shop, rod/box/caravan tier purchases, equip, zone unlocks | 🟡 Partial (4A rarity system & 4B nautical-slate UI redesign done; gear shop pending) |
 | 5. Persistence & Multiplayer | DataStore load/save (pcall + UpdateAsync + retry + reconcile), `GetPlayerData`/`DataChanged`, leaderboard, world sync | 🟡 Partial (cooler/cash/consumables persist; `GetPlayerData`/`DataChanged`/leaderboard pending) |
 | 6. Events & World Systems | Zone events (explosives/poison, 60–90s, one zone), Swamp/HiddenCove fish + zones | ⬜ Not started |
 | 7. Polish & Launch | Mobile UI polish, audio/visual pass, balance, launch prep | ⬜ Not started |
@@ -40,6 +40,8 @@
 - Phase 3 Step 3C: Bomb & Poison kolam effects — `UseBombRequest`/`UsePoisonRequest`/`ZoneEffectChanged` remotes, `KolamStateUtils` + tests, bomb shockwave/floating fish/spooked/cooldown, poison tint/mutated catches (50%, 1.8x), consumable HUD buttons, `isMutated` persistence. `node tests/run.mjs` (160 checks) and `rojo build` pass.
 - Phase 3 final polish: single-fish swap (`GridUtils.GetOverlappingUids`/`ResolvePlacement`, 0 = place, 1 = swap displaced fish into pending, 2+ = invalid), Pasar Ikan `MarketBuyResult` full-cooler toast (`NoSpace`/`NoCash`/`SoldOut`; no RM deducted, fish stays in stock), toxic-green rising bubble `ParticleEmitter` on poisoned kolams. `node tests/run.mjs` and `rojo build` pass.
 - `FishingUI` Catch Card now shows grid size and cooler result line; `CAST` stroke slightly brightened.
+- Phase 4A visual rarity system: new `src/shared/RarityStyleUtils.luau` (Common slate, Uncommon emerald/teal, Rare amber/gold, Epic amethyst, `Mutated` toxic-green modifier with `[Mutated]` pill). Applied to cooler grid tiles, inspector, pending slot, Pasar Ikan BUY/SELL rows, Black Market picker rows, and the FishingUI Catch Card. Hotbar polish: warm-amber active slot, subtle color-coded usable BOMB/POISON slots with dimmed 0 state, keybind badges (`1`/`2`/`3`), count pills. Market stock now carries `isMutated`. `node tests/run.mjs` and `rojo build` pass.
+- Phase 4B atmospheric nautical-slate UI redesign (`phase-4-visuals-environment-sfx`): new `src/shared/UITheme.luau` with cohesive slate tokens, per-panel character palettes (Cooler teal, Pasar Ikan brass, Black Market charcoal-olive), tactile rounded-shadow + gradient buttons (`TweenService` press feedback, zero `addButtonBevel` bars), 48px modal headers with non-overlapping pills and `32x32` close button, larger desktop modals (`600`/`560` max width), `88px` Pasar Ikan `BUY` cards, `132px` Black Market `WANTED` cards, sleek hotbar dock, and aligned `FishingUI` toast/cast/bite/reel/catch/action widgets. `node tests/run.mjs` (187 checks) and `rojo build` pass.
 
 ## Left to build
 - Studio Play test of Phase 1 and Phase 2.
@@ -53,7 +55,7 @@
 - `DevRodTier` attribute is a temporary Phase 1 test hook (no shop/upgrade system yet).
 - DataStore persistence is implemented for cash, box/caravan tier, consumables, nextUid, and cooler fish (pcall + UpdateAsync + retry + reconcile); safe fallback when DataStore is unavailable. Save on leave and BindToClose.
 - `rojo build` passes; the Luau CLI parse still fails at line 19 (`GetService` nil) without a Roblox runtime, which is expected.
-- Deferred polish (later phase): better visual rarity differentiation on cooler tiles.
+- (Done in Phase 4A) Better visual rarity differentiation on cooler tiles.
 
 ## Evolution of decisions
 - Phase 0: normalized `{x, y}` fish shape cells; rotation at placement time. Linear tiers stored as `Owned*Tier`.

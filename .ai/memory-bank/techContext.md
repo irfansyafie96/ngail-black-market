@@ -12,7 +12,7 @@
 ```
 .ai/memory-bank/        Memory Bank docs
 default.project.json    Rojo project file
-src/shared/             Network.luau, FishConfig.luau, GearConfig.luau, GridUtils.luau, EconomyUtils.luau, BarterUtils.luau, MarketUtils.luau
+src/shared/             Network.luau, FishConfig.luau, GearConfig.luau, GridUtils.luau, EconomyUtils.luau, BarterUtils.luau, MarketUtils.luau, KolamStateUtils.luau, RarityStyleUtils.luau, UITheme.luau
 src/server/             Bootstrap.server.luau, FishingManager.server.luau, InventoryManager.server.luau
 src/client/             FishingUI.client.luau, InventoryUI.client.luau
 ```

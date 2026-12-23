@@ -19,6 +19,7 @@ function findLuau() {
 const modules = {
 	GridUtils: join(shared, "GridUtils.luau"),
 	FishConfig: join(shared, "FishConfig.luau"),
+	RarityStyleUtils: join(shared, "RarityStyleUtils.luau"),
 	GearConfig: join(shared, "GearConfig.luau"),
 	EconomyUtils: join(shared, "EconomyUtils.luau"),
 	BarterUtils: join(shared, "BarterUtils.luau"),

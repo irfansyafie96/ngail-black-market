@@ -22,6 +22,7 @@
 local CollectionService = game:GetService("CollectionService")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local RunService = game:GetService("RunService")
 local ServerStorage = game:GetService("ServerStorage")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
@@ -43,7 +44,7 @@ local InventoryBridge = ServerStorage:WaitForChild("NgailInventoryBridge") :: Bi
 local CAST_DURATION = 0.65
 local WAIT_MIN = 1.3
 local WAIT_MAX = 3.6
-local TICK_INTERVAL = 0.1
+local BROADCAST_INTERVAL = 0.05
 local TENSION_MAX = 100
 local SWEET_MIN = 30
 local SWEET_MAX = 70
@@ -82,6 +83,8 @@ type ActiveCast = {
 	fish: any,
 	rod: any,
 	hold: boolean,
+	holdDirty: boolean,
+	heartbeatConn: RBXScriptConnection?,
 	tension: number,
 	progress: number,
 	danger: boolean,
@@ -235,6 +238,10 @@ local function startCooldown(player: Player)
 end
 
 local function finishCast(player: Player, cast: ActiveCast)
+	if cast.heartbeatConn then
+		cast.heartbeatConn:Disconnect()
+		cast.heartbeatConn = nil
+	end
 	if activeCasts[player] == cast then
 		activeCasts[player] = nil
 	end
@@ -268,9 +275,10 @@ local function nextDartDelay(fish: any): number
 	return math.clamp(delay, DART_MIN_DELAY, DART_MAX_DELAY)
 end
 
-local function startReeling(player: Player, cast: ActiveCast)
+local function startReeling(player: Player, cast: ActiveCast, initialHold: boolean?)
 	cast.phase = "Reeling"
-	cast.hold = false
+	cast.hold = (initialHold == true)
+	cast.holdDirty = false
 	cast.tension = 0
 	cast.progress = 0
 	cast.danger = false
@@ -298,131 +306,136 @@ local function startReeling(player: Player, cast: ActiveCast)
 	local dartImpulse = DART_BASE_IMPULSE + difficulty * difficulty * DART_DIFFICULTY_IMPULSE
 	cast.dartTimer = nextDartDelay(fish)
 
-	task.spawn(function()
-		local last = os.clock()
-		while activeCasts[player] == cast do
-			task.wait(TICK_INTERVAL)
-			if activeCasts[player] ~= cast then
-				return
+	local broadcastElapsed = 0
+	cast.heartbeatConn = RunService.Heartbeat:Connect(function(stepDt: number)
+		if activeCasts[player] ~= cast then
+			if cast.heartbeatConn then
+				cast.heartbeatConn:Disconnect()
+				cast.heartbeatConn = nil
+			end
+			return
+		end
+
+		local dt = math.min(stepDt, 0.25)
+
+		-- 1. Player input moves tension.
+		if cast.hold then
+			cast.tension += tensionRisePerSec * dt
+		else
+			cast.tension = math.max(0, cast.tension - TENSION_DECAY_PER_SEC * dt)
+		end
+
+		-- 2. Fish dart: sudden tension spike, more often and stronger for rare fish.
+		cast.dartTimer -= dt
+		if cast.dartTimer <= 0 then
+			cast.dartTimer = nextDartDelay(fish)
+			cast.tension += dartImpulse
+		end
+
+		-- 3. Sweet spot: progress rises inside the band, drains outside it.
+		if cast.tension > SWEET_MAX then
+			cast.tension += difficulty * OVER_TENSION_EXTRA * dt
+			cast.progress -= overDrainPerSec * dt
+		elseif cast.tension < SWEET_MIN then
+			cast.progress -= slackDrainPerSec * dt
+		else
+			cast.progress += progressGainPerSec * dt
+		end
+		cast.progress = math.clamp(cast.progress, 0, 100)
+		cast.danger = cast.tension > SWEET_MAX
+
+		-- 4. Idle / slack tracking: a player who does not reel loses the fish.
+		if cast.tension < SWEET_MIN then
+			cast.slackTimer += dt
+		else
+			cast.slackTimer = 0
+		end
+		if cast.progress <= 0 and not cast.hold then
+			cast.zeroTimer += dt
+		else
+			cast.zeroTimer = 0
+		end
+
+		if cast.tension >= TENSION_MAX then
+			failCast(player, cast, "LineSnapped")
+			return
+		end
+
+		if cast.slackTimer >= SLACK_TIMEOUT or cast.zeroTimer >= ZERO_PROGRESS_GRACE then
+			failCast(player, cast, "Escaped")
+			return
+		end
+
+		if cast.progress >= 100 then
+			-- Disconnect Heartbeat immediately before InventoryBridge:Invoke yields.
+			finishCast(player, cast)
+			startCooldown(player)
+			local session = getSession(player)
+			session.CaughtCount += 1
+			local caughtFish = cast.fish
+			local weight = rollWeight(caughtFish)
+			local zoneName = FishConfig.ZONE_NAMES[cast.zoneId] or cast.zoneId
+
+			-- Ask InventoryManager to hold the fish as a pending catch (manual placement).
+			local pending = false
+			local pendingUid = nil
+			local coolerUsed = 0
+			local coolerMax = 0
+			-- Determine mutated status if the zone is poisoned.
+			local zonePart = findZonePart(cast.zoneId)
+			local poisoned = false
+			if zonePart then
+				poisoned = KolamStateUtils.IsPoisoned(zonePart:GetAttribute("PoisonedUntil"), os.clock())
+			end
+			local isMutated = KolamStateUtils.RollMutated(poisoned, math.random())
+			local finalValue = caughtFish.value
+			if isMutated then
+				finalValue = KolamStateUtils.GetMutatedValue(caughtFish.value)
 			end
 
-			local now = os.clock()
-			local dt = math.min(now - last, 0.25)
-			last = now
-
-			-- 1. Player input moves tension.
-			if cast.hold then
-				cast.tension += tensionRisePerSec * dt
-			else
-				cast.tension = math.max(0, cast.tension - TENSION_DECAY_PER_SEC * dt)
+			local invResult = InventoryBridge:Invoke("AddPendingCatch", player, {
+				fishId = caughtFish.id,
+				weight = weight,
+				rarity = caughtFish.rarity,
+				zoneId = cast.zoneId,
+				basePrice = finalValue,
+				isMutated = isMutated,
+			})
+			if typeof(invResult) == "table" then
+				pending = invResult.pending == true
+				pendingUid = if typeof(invResult.uid) == "string" then invResult.uid else nil
+				coolerUsed = tonumber(invResult.coolerUsed) or 0
+				coolerMax = tonumber(invResult.coolerMax) or 0
 			end
 
-			-- 2. Fish dart: sudden tension spike, more often and stronger for rare fish.
-			cast.dartTimer -= dt
-			if cast.dartTimer <= 0 then
-				cast.dartTimer = nextDartDelay(fish)
-				cast.tension += dartImpulse
-			end
+			print(string.format(
+				"[Ngail][Fishing] %s caught %s (%s, %s / %s) %.2f kg base price RM %d | pending cooler placement (%d/%d) | session catches: %d",
+				player.Name, caughtFish.name, caughtFish.rarity, cast.zoneId, zoneName, weight, caughtFish.value,
+				coolerUsed, coolerMax, session.CaughtCount
+			))
+			ReelResult:FireClient(player, {
+				castId = cast.castId,
+				ok = true,
+				fishId = caughtFish.id,
+				rarity = caughtFish.rarity,
+				weight = weight,
+				value = finalValue,
+				zoneId = cast.zoneId,
+				zoneName = zoneName,
+				stored = false,
+				pending = pending,
+				pendingUid = pendingUid,
+				coolerUsed = coolerUsed,
+				coolerMax = coolerMax,
+				isMutated = isMutated,
+			})
+			return
+		end
 
-			-- 3. Sweet spot: progress rises inside the band, drains outside it.
-			if cast.tension > SWEET_MAX then
-				cast.tension += difficulty * OVER_TENSION_EXTRA * dt
-				cast.progress -= overDrainPerSec * dt
-			elseif cast.tension < SWEET_MIN then
-				cast.progress -= slackDrainPerSec * dt
-			else
-				cast.progress += progressGainPerSec * dt
-			end
-			cast.progress = math.clamp(cast.progress, 0, 100)
-			cast.danger = cast.tension > SWEET_MAX
-
-			-- 4. Idle / slack tracking: a player who does not reel loses the fish.
-			if cast.tension < SWEET_MIN then
-				cast.slackTimer += dt
-			else
-				cast.slackTimer = 0
-			end
-			if cast.progress <= 0 and not cast.hold then
-				cast.zeroTimer += dt
-			else
-				cast.zeroTimer = 0
-			end
-
-			if cast.tension >= TENSION_MAX then
-				failCast(player, cast, "LineSnapped")
-				return
-			end
-
-			if cast.slackTimer >= SLACK_TIMEOUT or cast.zeroTimer >= ZERO_PROGRESS_GRACE then
-				failCast(player, cast, "Escaped")
-				return
-			end
-
-			if cast.progress >= 100 then
-				finishCast(player, cast)
-				startCooldown(player)
-				local session = getSession(player)
-				session.CaughtCount += 1
-				local caughtFish = cast.fish
-				local weight = rollWeight(caughtFish)
-				local zoneName = FishConfig.ZONE_NAMES[cast.zoneId] or cast.zoneId
-
-				-- Ask InventoryManager to hold the fish as a pending catch (manual placement).
-				local pending = false
-				local pendingUid = nil
-				local coolerUsed = 0
-				local coolerMax = 0
-				-- Determine mutated status if the zone is poisoned.
-				local zonePart = findZonePart(cast.zoneId)
-				local poisoned = false
-				if zonePart then
-					poisoned = KolamStateUtils.IsPoisoned(zonePart:GetAttribute("PoisonedUntil"), os.clock())
-				end
-				local isMutated = KolamStateUtils.RollMutated(poisoned, math.random())
-				local finalValue = caughtFish.value
-				if isMutated then
-					finalValue = KolamStateUtils.GetMutatedValue(caughtFish.value)
-				end
-
-				local invResult = InventoryBridge:Invoke("AddPendingCatch", player, {
-					fishId = caughtFish.id,
-					weight = weight,
-					rarity = caughtFish.rarity,
-					zoneId = cast.zoneId,
-					basePrice = finalValue,
-					isMutated = isMutated,
-				})
-				if typeof(invResult) == "table" then
-					pending = invResult.pending == true
-					pendingUid = if typeof(invResult.uid) == "string" then invResult.uid else nil
-					coolerUsed = tonumber(invResult.coolerUsed) or 0
-					coolerMax = tonumber(invResult.coolerMax) or 0
-				end
-
-				print(string.format(
-					"[Ngail][Fishing] %s caught %s (%s, %s / %s) %.2f kg base price RM %d | pending cooler placement (%d/%d) | session catches: %d",
-					player.Name, caughtFish.name, caughtFish.rarity, cast.zoneId, zoneName, weight, caughtFish.value,
-					coolerUsed, coolerMax, session.CaughtCount
-				))
-				ReelResult:FireClient(player, {
-					castId = cast.castId,
-					ok = true,
-					fishId = caughtFish.id,
-					rarity = caughtFish.rarity,
-					weight = weight,
-					value = finalValue,
-					zoneId = cast.zoneId,
-					zoneName = zoneName,
-					stored = false,
-					pending = pending,
-					pendingUid = pendingUid,
-					coolerUsed = coolerUsed,
-					coolerMax = coolerMax,
-					isMutated = isMutated,
-				})
-				return
-			end
-
+		broadcastElapsed += dt
+		if cast.holdDirty or broadcastElapsed >= BROADCAST_INTERVAL then
+			broadcastElapsed = 0
+			cast.holdDirty = false
 			FishingState:FireClient(player, {
 				castId = cast.castId,
 				state = "Reeling",
@@ -446,6 +459,8 @@ local function startCast(player: Player, zoneId: string, rod: any, fish: any)
 		fish = fish,
 		rod = rod,
 		hold = false,
+		holdDirty = false,
+		heartbeatConn = nil,
 		tension = 0,
 		progress = 0,
 		danger = false,
@@ -591,13 +606,19 @@ ReelInput.OnServerEvent:Connect(function(player: Player, payload: any)
 
 	if cast.phase == "Bite" then
 		if action == "hook" then
-			startReeling(player, cast)
+			startReeling(player, cast, payload.holding == true)
 		end
 	elseif cast.phase == "Reeling" then
 		if action == "hold" then
-			cast.hold = true
+			if not cast.hold then
+				cast.hold = true
+				cast.holdDirty = true
+			end
 		elseif action == "release" then
-			cast.hold = false
+			if cast.hold then
+				cast.hold = false
+				cast.holdDirty = true
+			end
 		end
 	end
 end)
