@@ -3,6 +3,13 @@
 ## Current milestone
 **Phase 3 — Economy & Black Market Step 3C** (Bomb & Poison kolam effects implemented, needs in-Studio Play test). Steps 3A/3B and earlier phases still also need Play test.
 
+## Recent changes (Phase 3 final polish: single-fish swap, buy toast, poison bubbles)
+- **Single-fish swap:** `GridUtils.GetOverlappingUids` and `GridUtils.ResolvePlacement` return `place` (0 overlaps), `swap` (1 overlapping fish) or `invalid` (out of bounds / 2+ overlaps). Wire into `tryPlacePendingFish` and `tryMoveFish`: the displaced fish becomes the new `pendingCatch` (a move swap is rejected while a pending catch already exists). Cooler ghost preview is teal for place, amber with a `SWAP` label for swap, rust red for invalid.
+- **Pasar Ikan full-cooler toast:** new `MarketBuyResult` remote (`ok`, `reason`, `speciesName`, `price`). When `GridUtils.FirstFit` returns nil the server keeps the fish in `marketStock` and does not deduct RM; `InventoryUI` shows `Not enough cooler space for [Species] — sell or rearrange first!`. Also reports `NoCash` and `SoldOut`.
+- **Poison bubbles:** poisoned zone water parts get a client-side `ParticleEmitter` (`NgailToxicBubbles`) with slow rising translucent toxic-green bubbles (`LightEmission = 0.35`). It is disabled and destroyed when the tint clears or the timer ends.
+- **MOVE overlap click fix:** clicking a grid cell under the moving fish's own footprint (for example shifting a 2x3 fish 1 cell right) used to hit the "tap selected fish again to cancel" branch, so the move never fired. The cancel-tap now runs only in inspect mode. In MOVE mode or pending placement, a click on any cell (including cells of the moving fish) commits through `PlacePendingFish` / `MoveFish` with the normal place/swap/invalid check.
+- **Checks:** `node tests/run.mjs` and `rojo build` pass. Not yet Play-tested in Studio.
+
 ## Recent changes (Phase 3 Play-test polish: floating grabs, consumable feedback, stock scrollbar)
 - **Floating fish auto-place:** `InventoryManager.storeFloatingCatch` places Bomb floating-fish grabs directly into the first free cooler cell (`GridUtils.FirstFit`, rotates if needed) and syncs immediately, so rapid grabs no longer overwrite one pending catch. Only when the cooler is full does it fall back to `pendingCatches` and fire `OpenCooler` (`mode = "inspect"`).
 - **Bomb cooldown + Poison feedback:** added `ConsumableResult` remote (`ok`, `item`, `reason`, `zoneId`, `zoneName`, `remainingSeconds`). Bomb cooldown rejection now toasts e.g. `Kolam Parit on bomb cooldown (38s)`; repeated Poison toasts the remaining time; missing consumables also report `NoBombs`/`NoPoisons`.

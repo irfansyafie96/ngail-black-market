@@ -49,3 +49,34 @@ check(x == 1 and y == 0 and rot == false, "first fit 2x2 after top-left cell")
 
 local ux, uy, urot = GridUtils.FirstFit(2, 1, 2, 1, { ["0:0"] = "self" }, "self")
 check(ux == 0 and uy == 0 and urot == false, "first fit honours ignoreUid")
+
+-- Single-fish swap resolution (Resident Evil style).
+local swapMap = { ["0:0"] = "a", ["1:0"] = "b", ["2:0"] = "c", ["1:1"] = "b" }
+local overlapUids = GridUtils.GetOverlappingUids(1, 0, 1, 2, false, 6, 4, swapMap)
+check(#overlapUids == 1 and overlapUids[1] == "b", "overlapping uids are distinct")
+
+local pmode, pswap = GridUtils.ResolvePlacement(3, 1, 1, 1, false, 6, 4, swapMap)
+check(pmode == "place" and pswap == nil, "0 overlaps = place")
+
+pmode, pswap = GridUtils.ResolvePlacement(1, 0, 1, 1, false, 6, 4, swapMap)
+check(pmode == "swap" and pswap == "b", "1 overlap = swap with displaced uid")
+
+pmode, pswap = GridUtils.ResolvePlacement(1, 0, 1, 2, false, 6, 4, swapMap)
+check(pmode == "swap" and pswap == "b", "1 fish covering both overlapped cells = swap")
+
+pmode, pswap = GridUtils.ResolvePlacement(0, 0, 2, 1, false, 6, 4, swapMap)
+check(pmode == "invalid" and pswap == nil, "2 overlaps = invalid")
+
+pmode, pswap = GridUtils.ResolvePlacement(5, 3, 1, 2, false, 6, 4, swapMap)
+check(pmode == "invalid" and pswap == nil, "out of bounds = invalid")
+
+pmode, pswap = GridUtils.ResolvePlacement(1, 0, 1, 2, false, 6, 4, swapMap, "b")
+check(pmode == "place" and pswap == nil, "ignoreUid ignores own cells during resolution")
+
+pmode, pswap = GridUtils.ResolvePlacement(0, 0, 2, 1, false, 6, 4, swapMap, "b")
+check(pmode == "swap" and pswap == "a", "ignoreUid still reports the other overlapping fish")
+
+pmode, pswap = GridUtils.ResolvePlacement(0, 0, 3, 1, false, 6, 4, swapMap, "b")
+check(pmode == "invalid" and pswap == nil, "ignoreUid still rejects 2+ other overlaps")
+
+check(#GridUtils.GetOverlappingUids(5, 3, 1, 2, false, 6, 4, swapMap) == 0, "out-of-bounds overlap list is empty")

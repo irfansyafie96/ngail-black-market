@@ -159,6 +159,13 @@ Network.Remotes = {
 		requestType = "{ id: string }",
 		notes = "Client requests to buy a fish from the shared Pasar Ikan market stock. Server validates proximity, cash, cooler space, then deducts cash and adds the fish.",
 	},
+	MarketBuyResult = {
+		className = "RemoteEvent",
+		direction = "ServerToClient",
+		phase = 3,
+		requestType = "{ ok: boolean, reason: string?, speciesName: string?, price: number? }",
+		notes = "Server reports the outcome of BuyMarketFishRequest. reason codes: NoSpace, NoCash, SoldOut. On NoSpace the fish stays in marketStock and no cash is deducted.",
+	},
 	MarketStockSync = {
 		className = "RemoteEvent",
 		direction = "ServerToClient",

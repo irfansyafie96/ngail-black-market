@@ -47,6 +47,7 @@ local BarterRequest = Network.Get("BarterRequest")
 local BarterResult = Network.Get("BarterResult")
 local BuyMarketFishRequest = Network.Get("BuyMarketFishRequest")
 local MarketStockSync = Network.Get("MarketStockSync")
+local MarketBuyResult = Network.Get("MarketBuyResult")
 local UseBombRequest = Network.Get("UseBombRequest")
 local UsePoisonRequest = Network.Get("UsePoisonRequest")
 local ZoneEffectChanged = Network.Get("ZoneEffectChanged")
@@ -1040,6 +1041,20 @@ local function buildOccupancy(): { [string]: string }
 	return GridUtils.BuildOccupancy(inventory.fish, getFishSize)
 end
 
+-- Resolves the placement preview for a selected fish.
+-- A swap is valid only when placing the pending catch, or when the pending slot is free.
+local function resolvePreviewMode(subject: any, cfg: any, x: number, y: number, rotated: boolean): string
+	local occupied = buildOccupancy()
+	local mode = GridUtils.ResolvePlacement(x, y, cfg.width, cfg.height, rotated, inventory.gridWidth, inventory.gridHeight, occupied, subject.uid)
+	if mode == "swap" then
+		local isPending = inventory.pending ~= nil and subject.uid == inventory.pending.uid
+		if not isPending and inventory.pending ~= nil then
+			return "invalid"
+		end
+	end
+	return mode
+end
+
 local function updateBarterCounts()
 	barterCounts.Text = string.format("Bombs: %d    Poison: %d", inventory.bombs or 0, inventory.poisons or 0)
 end
@@ -1380,19 +1395,18 @@ local function onCellActivated(cellX: number, cellY: number)
 
 	local suid = selected.uid
 	local srotated = selected.rotated == true
-
-	-- Tapping the selected fish again (without rotating first) cancels.
 	local owner = findFishAt(cellX, cellY)
-	if owner and owner.uid == suid and heldRotated == srotated then
-		clearSelection()
-		refresh()
-		return
-	end
 
 	local isPendingSelected = inventory.pending and suid == inventory.pending.uid
 	local canPlaceNow = isPendingSelected or isMovingSelectedFish
 
 	if not canPlaceNow then
+		-- Inspect mode: tapping the selected fish again (without rotating first) cancels.
+		if owner and owner.uid == suid and heldRotated == srotated then
+			clearSelection()
+			refresh()
+			return
+		end
 		-- Inspect mode: selecting another placed fish does not move anything.
 		if owner then
 			selectedUid = owner.uid
@@ -1414,8 +1428,8 @@ local function onCellActivated(cellX: number, cellY: number)
 		return
 	end
 
-	local occupied = buildOccupancy()
-	if not GridUtils.CanPlace(cellX, cellY, cfg.width, cfg.height, heldRotated, inventory.gridWidth, inventory.gridHeight, occupied, suid) then
+	local mode = resolvePreviewMode(selected, cfg, cellX, cellY, heldRotated)
+	if mode == "invalid" then
 		return
 	end
 
@@ -1728,16 +1742,15 @@ local function createGhostFrame(pcx: number, pcy: number): any
 	local gridHeight = math.max(inventory.gridHeight, 1)
 	local cellSize = getCellSize()
 	local step = cellSize + GRID_GAP
-	local occupied = buildOccupancy()
-	local valid = false
+	local mode = "invalid"
 	local gw, gh = 1, 1
 	if subject and subjectCfg then
-		valid = GridUtils.CanPlace(pcx, pcy, subjectCfg.width, subjectCfg.height, rotated, gridWidth, gridHeight, occupied, subject.uid)
+		mode = resolvePreviewMode(subject, subjectCfg, pcx, pcy, rotated)
 		gw, gh = GridUtils.GetRotatedSize(subjectCfg.width, subjectCfg.height, rotated)
 	end
 	local ghostWidth = gw * cellSize + (gw - 1) * GRID_GAP
 	local ghostHeight = gh * cellSize + (gh - 1) * GRID_GAP
-	local ghostColor = if valid then TEAL else DANGER_RUST
+	local ghostColor = if mode == "invalid" then DANGER_RUST elseif mode == "swap" then GOLD else TEAL
 	local ghost = create("Frame", {
 		Name = "GhostPreview",
 		Position = UDim2.new(0, pcx * step, 0, pcy * step),
@@ -1777,7 +1790,7 @@ local function createGhostFrame(pcx: number, pcy: number): any
 		TextSize = 9,
 		TextColor3 = CREAM_AMBER,
 		TextXAlignment = Enum.TextXAlignment.Center,
-		Text = string.format("%dx%d", gw, gh),
+		Text = if mode == "swap" then "SWAP" else string.format("%dx%d", gw, gh),
 		ZIndex = 8,
 		Parent = ghost,
 	})
@@ -1816,12 +1829,11 @@ updateGhostPreview = function(x: number?, y: number?)
 	local gridHeight = math.max(inventory.gridHeight, 1)
 	local cellSize = getCellSize()
 	local step = cellSize + GRID_GAP
-	local occupied = buildOccupancy()
-	local valid = GridUtils.CanPlace(pcx, pcy, subjectCfg.width, subjectCfg.height, rotated, gridWidth, gridHeight, occupied, subject.uid)
+	local mode = resolvePreviewMode(subject, subjectCfg, pcx, pcy, rotated)
 	local gw, gh = GridUtils.GetRotatedSize(subjectCfg.width, subjectCfg.height, rotated)
 	local ghostWidth = gw * cellSize + (gw - 1) * GRID_GAP
 	local ghostHeight = gh * cellSize + (gh - 1) * GRID_GAP
-	local ghostColor = if valid then TEAL else DANGER_RUST
+	local ghostColor = if mode == "invalid" then DANGER_RUST elseif mode == "swap" then GOLD else TEAL
 	ghostFrame.Position = UDim2.new(0, pcx * step, 0, pcy * step)
 	ghostFrame.Size = UDim2.new(0, ghostWidth, 0, ghostHeight)
 	ghostFrame.BackgroundColor3 = ghostColor
@@ -1835,6 +1847,10 @@ updateGhostPreview = function(x: number?, y: number?)
 	if body then
 		body.BackgroundColor3 = ghostColor
 		body.Rotation = if rotated then 90 else 0
+	end
+	local sizeLabel = ghostFrame:FindFirstChild("GhostSize")
+	if sizeLabel then
+		sizeLabel.Text = if mode == "swap" then "SWAP" else string.format("%dx%d", gw, gh)
 	end
 end
 
@@ -2138,6 +2154,58 @@ UserInputService.InputBegan:Connect(function(input: InputObject, gameProcessed: 
 end)
 
 ------------------------------------------------------------------------
+-- Toast feedback (for example a full cooler when buying at Pasar Ikan)
+------------------------------------------------------------------------
+local toastToken = 0
+local toastFrame = create("Frame", {
+	Name = "Toast",
+	AnchorPoint = Vector2.new(0.5, 0),
+	Position = UDim2.new(0.5, 0, 0, 64),
+	Size = UDim2.new(0, 316, 0, 0),
+	AutomaticSize = Enum.AutomaticSize.Y,
+	BackgroundColor3 = NOIR_CHARCOAL,
+	BackgroundTransparency = 0.06,
+	BorderSizePixel = 0,
+	Visible = false,
+	ZIndex = 20,
+	Parent = screenGui,
+}, {
+	create("UICorner", { CornerRadius = UDim.new(0, 6) }),
+	create("UIStroke", { Name = "Accent", Color = DANGER_RUST, Thickness = 1.5, Transparency = 0.05 }),
+	create("UIPadding", { PaddingTop = UDim.new(0, 8), PaddingBottom = UDim.new(0, 8), PaddingLeft = UDim.new(0, 10), PaddingRight = UDim.new(0, 10) }),
+})
+
+local toastLabel = create("TextLabel", {
+	Name = "Label",
+	BackgroundTransparency = 1,
+	Size = UDim2.new(1, 0, 0, 0),
+	AutomaticSize = Enum.AutomaticSize.Y,
+	Font = Enum.Font.GothamBold,
+	TextSize = 12,
+	TextColor3 = CREAM_AMBER,
+	TextWrapped = true,
+	Text = "",
+	ZIndex = 21,
+	Parent = toastFrame,
+})
+
+local function showToast(message: string, accent: Color3, duration: number?)
+	toastToken += 1
+	local token = toastToken
+	toastLabel.Text = message
+	local stroke = toastFrame:FindFirstChild("Accent")
+	if stroke then
+		stroke.Color = accent
+	end
+	toastFrame.Visible = true
+	task.delay(duration or 2.4, function()
+		if toastToken == token then
+			toastFrame.Visible = false
+		end
+	end)
+end
+
+------------------------------------------------------------------------
 -- Server events
 ------------------------------------------------------------------------
 
@@ -2310,5 +2378,24 @@ MarketStockSync.OnClientEvent:Connect(function(payload: any)
 	marketStock = newList
 	if buyFrame.Visible then
 		renderMarketStock()
+	end
+end)
+
+MarketBuyResult.OnClientEvent:Connect(function(payload: any)
+	if typeof(payload) ~= "table" then
+		return
+	end
+	local speciesName = tostring(payload.speciesName or "that fish")
+	local price = tonumber(payload.price) or 0
+	if payload.ok == true then
+		showToast(string.format("Bought %s for RM %d", speciesName, price), TEAL, 1.8)
+		return
+	end
+	if payload.reason == "NoSpace" then
+		showToast(string.format("Not enough cooler space for %s — sell or rearrange first!", speciesName), DANGER_RUST, 2.8)
+	elseif payload.reason == "NoCash" then
+		showToast(string.format("Not enough cash for %s (RM %d)!", speciesName, price), DANGER_RUST, 2.4)
+	elseif payload.reason == "SoldOut" then
+		showToast("That fish is no longer for sale.", DANGER_RUST, 2.0)
 	end
 end)

@@ -52,6 +52,7 @@ local BarterRequest = Network.Get("BarterRequest") :: RemoteEvent
 local BarterResult = Network.Get("BarterResult") :: RemoteEvent
 local BuyMarketFishRequest = Network.Get("BuyMarketFishRequest") :: RemoteEvent
 local MarketStockSync = Network.Get("MarketStockSync") :: RemoteEvent
+local MarketBuyResult = Network.Get("MarketBuyResult") :: RemoteEvent
 local UseBombRequest = Network.Get("UseBombRequest") :: RemoteEvent
 local UsePoisonRequest = Network.Get("UsePoisonRequest") :: RemoteEvent
 local ZoneEffectChanged = Network.Get("ZoneEffectChanged") :: RemoteEvent
@@ -193,6 +194,19 @@ local function countUsedCells(inv: Inventory): number
 		used += width * height
 	end
 	return used
+end
+
+-- Copies a placed fish into the pending-catch shape (used by single-fish swaps).
+local function storedFishToPending(fish: StoredFish): PendingCatch
+	return {
+		uid = fish.uid,
+		fishId = fish.fishId,
+		weight = fish.weight,
+		rarity = fish.rarity,
+		zoneId = fish.zoneId,
+		basePrice = fish.basePrice,
+		isMutated = fish.isMutated == true,
+	}
 end
 
 local function sendCash(player: Player)
@@ -559,8 +573,20 @@ local function tryPlacePendingFish(player: Player, payload: any): (boolean, stri
 	end
 	local gridWidth, gridHeight = getGrid(inv)
 	local occupied = buildOccupancy(inv)
-	if not GridUtils.CanPlace(x, y, cfg.width, cfg.height, rotated, gridWidth, gridHeight, occupied) then
+	local mode, swappedUid = GridUtils.ResolvePlacement(x, y, cfg.width, cfg.height, rotated, gridWidth, gridHeight, occupied)
+	if mode == "invalid" then
 		return false, "cannot place (bounds/overlap)"
+	end
+
+	-- Single-fish swap: one overlapping fish is displaced into the pending slot.
+	local displacedPending: PendingCatch? = nil
+	if mode == "swap" and swappedUid then
+		local displacedIndex = findFishIndex(inv, swappedUid)
+		if not displacedIndex then
+			return false, "swap target missing"
+		end
+		displacedPending = storedFishToPending(inv.fish[displacedIndex])
+		table.remove(inv.fish, displacedIndex)
 	end
 
 	local fish: StoredFish = {
@@ -576,8 +602,8 @@ local function tryPlacePendingFish(player: Player, payload: any): (boolean, stri
 		isMutated = pending.isMutated == true,
 	}
 	table.insert(inv.fish, fish)
-	pendingCatches[player] = nil
-	return true, "placed"
+	pendingCatches[player] = displacedPending
+	return true, if mode == "swap" then "swapped" else "placed"
 end
 
 -- Releases the pending catch without storing it.
@@ -590,7 +616,7 @@ local function releasePendingFish(player: Player): boolean
 end
 
 -- Validates and applies a move. Returns true when the fish was moved.
-local function tryMoveFish(inv: Inventory, payload: any): boolean
+local function tryMoveFish(player: Player, inv: Inventory, payload: any): boolean
 	if typeof(payload) ~= "table" then
 		return false
 	end
@@ -621,8 +647,22 @@ local function tryMoveFish(inv: Inventory, payload: any): boolean
 
 	local gridWidth, gridHeight = getGrid(inv)
 	local occupied = buildOccupancy(inv)
-	if not GridUtils.CanPlace(x, y, cfg.width, cfg.height, rotated, gridWidth, gridHeight, occupied, uid) then
+	local mode, swappedUid = GridUtils.ResolvePlacement(x, y, cfg.width, cfg.height, rotated, gridWidth, gridHeight, occupied, uid)
+	if mode == "invalid" then
 		return false
+	end
+	if mode == "swap" then
+		-- Swapping displaces the overlapped fish into the pending slot, so the slot must be free.
+		if pendingCatches[player] ~= nil or swappedUid == nil then
+			return false
+		end
+		local displacedIndex = findFishIndex(inv, swappedUid)
+		if not displacedIndex then
+			return false
+		end
+		local displacedPending = storedFishToPending(inv.fish[displacedIndex])
+		table.remove(inv.fish, displacedIndex)
+		pendingCatches[player] = displacedPending
 	end
 
 	fish.x = x
@@ -809,7 +849,7 @@ MoveFish.OnServerEvent:Connect(function(player: Player, payload: any)
 	end
 	ensureLoaded(player)
 	local inv = getInventory(player)
-	tryMoveFish(inv, payload)
+	tryMoveFish(player, inv, payload)
 	-- Always resync: confirms valid moves and corrects stale/rejected ones.
 	sendSync(player, inv)
 end)
@@ -1142,27 +1182,33 @@ BuyMarketFishRequest.OnServerEvent:Connect(function(player: Player, payload: any
 
 	local stockIndex, stockEntry = MarketUtils.FindMarketStockEntry(marketStock, id)
 	if not stockIndex or not stockEntry then
+		MarketBuyResult:FireClient(player, { ok = false, reason = "SoldOut" })
 		return
 	end
 
 	local inv = getInventory(player)
 	local cfg = FishConfig.Get(stockEntry.fishId)
 	if not cfg then
+		MarketBuyResult:FireClient(player, { ok = false, reason = "SoldOut" })
 		return
 	end
 
+	local speciesName = cfg.name
+	local price = tonumber(stockEntry.buyPrice) or MarketUtils.GetBuyPrice(stockEntry.basePrice)
 	local gridWidth, gridHeight = getGrid(inv)
 	local occupied = buildOccupancy(inv)
 	local x, y, rotated = GridUtils.FirstFit(cfg.width, cfg.height, gridWidth, gridHeight, occupied)
 	if x == nil then
+		-- Cooler has no room: keep the fish in marketStock and do not deduct cash.
 		sendSync(player, inv)
+		MarketBuyResult:FireClient(player, { ok = false, reason = "NoSpace", speciesName = speciesName, price = price })
 		return
 	end
 
-	local price = tonumber(stockEntry.buyPrice) or MarketUtils.GetBuyPrice(stockEntry.basePrice)
 	local cash = getCash(player)
 	if not MarketUtils.CanBuy(cash, price, true) then
 		sendCash(player)
+		MarketBuyResult:FireClient(player, { ok = false, reason = "NoCash", speciesName = speciesName, price = price })
 		return
 	end
 
@@ -1188,6 +1234,7 @@ BuyMarketFishRequest.OnServerEvent:Connect(function(player: Player, payload: any
 	sendCash(player)
 	sendSync(player, inv)
 	sendMarketStock()
+	MarketBuyResult:FireClient(player, { ok = true, speciesName = speciesName, price = price })
 	print(string.format("[Ngail][Market] %s bought %s for RM %d", player.Name, cfg.name, price))
 end)
 

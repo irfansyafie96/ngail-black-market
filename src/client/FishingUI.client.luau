@@ -1585,6 +1585,58 @@ end)
 local poisonOriginalColors: { [BasePart]: Color3 } = {}
 local poisonTintTokens: { [BasePart]: number } = {}
 local zoneBannerToken = 0
+local poisonBubbleEmitters: { [BasePart]: ParticleEmitter } = {}
+local TOXIC_BUBBLE_COLOR = Color3.fromRGB(120, 235, 130)
+
+-- Adds slow rising toxic-green bubbles to a poisoned zone part.
+local function ensurePoisonBubbles(part: BasePart)
+	local existing = poisonBubbleEmitters[part]
+	if existing and existing.Parent then
+		existing.Enabled = true
+		return
+	end
+	local emitter = Instance.new("ParticleEmitter")
+	emitter.Name = "NgailToxicBubbles"
+	emitter.Color = ColorSequence.new(TOXIC_BUBBLE_COLOR)
+	emitter.LightEmission = 0.35
+	emitter.LightInfluence = 0.4
+	emitter.Size = NumberSequence.new({
+		NumberSequenceKeypoint.new(0, 0.18),
+		NumberSequenceKeypoint.new(0.7, 0.42),
+		NumberSequenceKeypoint.new(1, 0.55),
+	})
+	emitter.Transparency = NumberSequence.new({
+		NumberSequenceKeypoint.new(0, 0.55),
+		NumberSequenceKeypoint.new(0.75, 0.3),
+		NumberSequenceKeypoint.new(1, 1),
+	})
+	emitter.Lifetime = NumberRange.new(1.8, 3)
+	emitter.Rate = 8
+	emitter.Speed = NumberRange.new(0.8, 1.6)
+	emitter.Acceleration = Vector3.new(0, 1.8, 0)
+	emitter.SpreadAngle = Vector2.new(25, 25)
+	emitter.Rotation = NumberRange.new(0, 360)
+	emitter.RotSpeed = NumberRange.new(-40, 40)
+	emitter.Shape = Enum.ParticleEmitterShape.Box
+	emitter.ShapeStyle = Enum.ParticleEmitterShapeStyle.Volume
+	emitter.EmissionDirection = Enum.NormalId.Top
+	emitter.Texture = "rbxasset://textures/particles/smoke_main.dds"
+	emitter.Parent = part
+	poisonBubbleEmitters[part] = emitter
+end
+
+local function stopPoisonBubbles(part: BasePart)
+	local emitter = poisonBubbleEmitters[part]
+	if emitter then
+		poisonBubbleEmitters[part] = nil
+		emitter.Enabled = false
+		task.delay(3, function()
+			if emitter.Parent then
+				emitter:Destroy()
+			end
+		end)
+	end
+end
 
 local function zoneNameFor(zoneId: any, zoneName: any): string
 	if typeof(zoneName) == "string" and zoneName ~= "" then
@@ -1614,6 +1666,7 @@ local function clearPoisonTint(part: BasePart)
 		end
 		poisonOriginalColors[part] = nil
 	end
+	stopPoisonBubbles(part)
 	poisonTintTokens[part] = nil
 end
 
@@ -1622,6 +1675,7 @@ local function applyPoisonTint(part: BasePart, duration: number)
 		poisonOriginalColors[part] = part.Color
 	end
 	part.Color = TOXIC_GREEN
+	ensurePoisonBubbles(part)
 	local token = (poisonTintTokens[part] or 0) + 1
 	poisonTintTokens[part] = token
 	task.delay(math.max(duration, 0), function()

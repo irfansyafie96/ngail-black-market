@@ -14,7 +14,7 @@ Use after every feature change. Test in Studio (Play Solo or local multiplayer).
 - [ ] `FishConfig.fish` has 7 starter fish; each fish has `width` and `height` in cooler cells (Ikan Sepat 1x1, Ikan Haruan 1x2, Ikan Keli 1x2, Ikan Baung 2x2, Ikan Toman 1x3, Ikan Patin 2x2, Ikan Kelah 2x3). Rarities include Common, Uncommon, Rare, Epic. Each fish has `rarity`, `minWeight` <= `maxWeight`, `difficulty`, `dartSpeed`.
 - [ ] Every fish zone is a valid zone (`KolamParit`, `SungaiDalam`, `Swamp`, `HiddenCove`); `ZONE_NAMES` has display names for all of them.
 - [ ] Fish ids are `ikan_sepat`, `ikan_haruan`, `ikan_keli` (`KolamParit`); `ikan_baung`, `ikan_toman`, `ikan_patin` (`SungaiDalam`); `ikan_kelah` (`HiddenCove`), with display names `Ikan Sepat`, `Ikan Haruan`, `Ikan Keli`, `Ikan Baung`, `Ikan Toman`, `Ikan Patin`, `Ikan Kelah`. No old English fish ids remain in `src/`.
-- [ ] `GearConfig` box grids are 4x3, 5x4, 6x5; prices and stats increase per tier.
+- [ ] `GearConfig` box grids are 6x4, 7x5, 8x6; prices and stats increase per tier.
 - [ ] `Network.Remotes` names are unique; each has class, direction, rate limit (for C->S), payload, and phase.
 - [ ] `default.project.json` maps all three source folders.
 
@@ -89,7 +89,7 @@ Use after every feature change. Test in Studio (Play Solo or local multiplayer).
 - [ ] `RELEASE` discards the pending catch without placing it.
 - [ ] A pending slot is visible in the cooler while a fish waits, with readable name, weight, and size.
 - [ ] Placed tiles render as one continuous spanning tile (width x height) with a centered fish silhouette, short name, weight, and a single rarity-colored border.
-- [x] `PlacePendingFish` with out-of-bounds or overlapping cells is rejected and pending remains.
+- [x] `PlacePendingFish` with out-of-bounds cells or 2+ overlapping fish is rejected and pending remains; exactly 1 overlap swaps the displaced fish into the pending slot.
 - [ ] `ReleasePendingFish` with no pending catch is rejected.
 - [x] `MoveFish` with out-of-bounds, fractional, NaN, or wrong-type fields is rejected and the client snaps back.
 - [x] Moving or discarding another player's or an unknown `uid` is rejected and the client snaps back.
@@ -107,6 +107,9 @@ Use after every feature change. Test in Studio (Play Solo or local multiplayer).
 - [ ] Selling an unknown/not-owned `uid` is rejected.
 - [ ] Price uses fish value x caravan price multiplier.
 - [ ] Rapid sell clicks cannot double-sell or double-pay.
+- [ ] Cooler swap: dropping a pending or moved fish onto exactly one fish places it and moves the displaced fish to the pending slot; dropping onto 2+ fish shows a red ghost and rejects.
+- [ ] Pasar Ikan buy with a full cooler shows `Not enough cooler space for [Species] — sell or rearrange first!`, keeps the fish in stock, and does not deduct RM.
+- [ ] Poisoned kolam shows slow rising toxic-green bubbles that stop when the poison ends.
 
 ## Phase 4 — Gear Progression
 - [ ] Buying next tier deducts exact price once.

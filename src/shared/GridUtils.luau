@@ -120,6 +120,60 @@ function GridUtils.CanPlace(
 	return true
 end
 
+-- Returns distinct fish uids that occupy cells of the footprint (excluding ignoreUid).
+-- Returns an empty table when the footprint is out of bounds.
+function GridUtils.GetOverlappingUids(
+	x: number,
+	y: number,
+	width: number,
+	height: number,
+	rotated: boolean,
+	gridWidth: number,
+	gridHeight: number,
+	occupied: Occupancy,
+	ignoreUid: string?
+): { string }
+	local uids: { string } = {}
+	if not GridUtils.IsInsideGrid(x, y, width, height, rotated, gridWidth, gridHeight) then
+		return uids
+	end
+	local seen: { [string]: boolean } = {}
+	for _, cell in ipairs(GridUtils.GetCells(x, y, width, height, rotated)) do
+		local owner = occupied[GridUtils.CellKey(cell.x, cell.y)]
+		if owner ~= nil and owner ~= ignoreUid and not seen[owner] then
+			seen[owner] = true
+			table.insert(uids, owner)
+		end
+	end
+	return uids
+end
+
+-- Decides how a placement resolves.
+-- "place": 0 overlaps. "swap": exactly 1 overlapping fish (returned as second value).
+-- "invalid": out of bounds or 2+ overlapping fish.
+function GridUtils.ResolvePlacement(
+	x: number,
+	y: number,
+	width: number,
+	height: number,
+	rotated: boolean,
+	gridWidth: number,
+	gridHeight: number,
+	occupied: Occupancy,
+	ignoreUid: string?
+): (string, string?)
+	if not GridUtils.IsInsideGrid(x, y, width, height, rotated, gridWidth, gridHeight) then
+		return "invalid", nil
+	end
+	local overlaps = GridUtils.GetOverlappingUids(x, y, width, height, rotated, gridWidth, gridHeight, occupied, ignoreUid)
+	if #overlaps == 0 then
+		return "place", nil
+	elseif #overlaps == 1 then
+		return "swap", overlaps[1]
+	end
+	return "invalid", nil
+end
+
 -- First-fit auto-placement. Scans row-major (y then x). At each cell tries
 -- unrotated first, then rotated. Returns nil when no orientation fits.
 function GridUtils.FirstFit(
