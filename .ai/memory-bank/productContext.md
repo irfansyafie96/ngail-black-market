@@ -33,3 +33,7 @@ Start with a bent wire rod and a rusty cooler. End with a caravan, a freezer ful
 - "My inventory is boring": grid packing makes each catch a placement decision.
 - "Selling is tedious": quick-sell slots and caravan automation.
 - "Nothing to chase": zone unlocks, rare fish, gear tiers.
+
+## World & Progression Direction (Phase 4B.3 & Phase 5+)
+- **Phase 4B.3 (Low-Poly Malay *Kampung* Look):** Locked 16-color matte `SmoothPlastic` palette (zero noisy realism clash), coconut palms, banana clusters, *bunga raya* bushes, background *rumah kampung* silhouettes, organic overhanging pond banks with lily pads, *Schedule I*–style asphalt road with trimmed curbs, wooden footbridge trail to **`Sungai Dalam`**, and warm late-afternoon golden-hour lighting (`ClockTime = 16.2`).
+- **Phase 5+ (Travel & Gear):** Purchasable caravan at **`KARAVAN PAK MAT`** to travel to new fishing spots (`Swamp`, `Hidden Cove`, etc.), paired with a simple kid-friendly **`GEAR` tab** covering `Joran` (rod), `Tali` (line), `Bait`, and `Vest`.

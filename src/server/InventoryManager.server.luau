@@ -753,15 +753,12 @@ end
 
 local function ensureStall(name: string, position: Vector3, objectText: string, actionText: string, onTrigger: (Player) -> ())
 	local part = Workspace:FindFirstChild(name)
-	if part and part:IsA("BasePart") then
-		part.CanCollide = true
-	end
 	if not part then
 		part = Instance.new("Part")
 		part.Name = name
 		part.Size = Vector3.new(4, 4, 4)
 		part.Position = position
-				part.Anchored = true
+		part.Anchored = true
 		part.CanCollide = true
 		part.Material = Enum.Material.SmoothPlastic
 		part.Parent = Workspace
@@ -770,7 +767,7 @@ local function ensureStall(name: string, position: Vector3, objectText: string, 
 		return
 	end
 
-		local prompt = part:FindFirstChildOfClass("ProximityPrompt")
+	local prompt = part:FindFirstChildOfClass("ProximityPrompt")
 	if not prompt then
 		prompt = Instance.new("ProximityPrompt")
 		prompt.Parent = part

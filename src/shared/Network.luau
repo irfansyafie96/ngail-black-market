@@ -204,7 +204,7 @@ Network.Remotes = {
 		notes = "Server reports the outcome of a Bomb/Poison use request so the client can show cooldown and failure feedback.",
 	},
 
-	-- Phase 4: gear purchases
+	-- Phase 4: gear purchases and world landmark notifications
 	BuyGearRequest = {
 		className = "RemoteEvent",
 		direction = "ClientToServer",
@@ -212,6 +212,13 @@ Network.Remotes = {
 		phase = 4,
 		requestType = "{ gearType: 'Rod' | 'Box' | 'Caravan', targetTier: number }",
 		notes = "Server checks targetTier == ownedTier + 1 and enough Cash.",
+	},
+	ShowToast = {
+		className = "RemoteEvent",
+		direction = "ServerToClient",
+		phase = 4,
+		requestType = "{ message: string, tone: 'info'|'warn'|'success'|'error'?, duration: number? }",
+		notes = "Displays a client toast notification (used by world NPCs such as the Used Caravan Lot caretaker and future landmarks).",
 	},
 
 	-- Phase 5: persistence and player state sync

@@ -2,10 +2,11 @@
 
 ## Stack
 - **Engine:** Roblox Studio (Luau).
-- **Project sync:** Rojo. `default.project.json` maps:
+- **Project sync:** Rojo. `default.project.json` maps ONLY script folders (with `"$ignoreUnknownInstances": true` on parent services and `$path` nodes so Studio/Blender assets are never deleted):
   - `src/shared` -> `ReplicatedStorage.Shared`
   - `src/server` -> `ServerScriptService.Server`
   - `src/client` -> `StarterPlayer.StarterPlayerScripts.Client`
+- `Workspace` and `Lighting` are **unmanaged by Rojo**; 3D world models, Blender imports, ponds, stalls, and lighting are authored directly in Studio.
 - **Version control:** GitHub (`ngail-black-market`) + Studio Cloud save.
 
 ## Layout
@@ -13,7 +14,7 @@
 .ai/memory-bank/        Memory Bank docs
 default.project.json    Rojo project file
 src/shared/             Network.luau, FishConfig.luau, GearConfig.luau, GridUtils.luau, EconomyUtils.luau, BarterUtils.luau, MarketUtils.luau, KolamStateUtils.luau, RarityStyleUtils.luau, UITheme.luau
-src/server/             Bootstrap.server.luau, FishingManager.server.luau, InventoryManager.server.luau
+src/server/             Bootstrap.server.luau, FishingManager.server.luau, InventoryManager.server.luau, WorldBuilder.server.luau
 src/client/             FishingUI.client.luau, InventoryUI.client.luau
 ```
 With Rojo, `Bootstrap.server.luau` and `FishingManager.server.luau` become Scripts in `ServerScriptService.Server`; `FishingUI.client.luau` becomes a LocalScript in `StarterPlayerScripts.Client`.
@@ -29,7 +30,7 @@ With Rojo, `Bootstrap.server.luau` and `FishingManager.server.luau` become Scrip
 - No external packages; everything is standard Roblox APIs + Luau.
 
 ## Tool patterns
-- Roblox Studio MCP is connected (device `PJNBIrfanSyafie`, current place "Place1", Edit mode). Use `execute_luau` with `datamodel_type: "Edit"` to build greybox content.
+- `WorldBuilder.server.luau` is a lightweight Studio-safe NPC hook only (adopts `Workspace.CaravanLotNPC` for the `Talk to Pak Mat` -> `ShowToast` prompt; never creates or modifies map geometry, `Lighting`, `Baseplate`, `SpawnLocation`, or ponds).
 - Read all Memory Bank files at the start of each task.
 - Keep fish/gear numbers inside config modules only; do not hardcode stats in services or UI.
 - Server-only test hook for rod tiers during Play: `game.Players["Name"]:SetAttribute("DevRodTier", 2)` in the Server command bar.

@@ -48,6 +48,7 @@ local UseBombRequest = Network.Get("UseBombRequest")
 local UsePoisonRequest = Network.Get("UsePoisonRequest")
 local ZoneEffectChanged = Network.Get("ZoneEffectChanged")
 local ConsumableResult = Network.Get("ConsumableResult")
+local ShowToast = Network.Get("ShowToast")
 local InventorySync = Network.Get("InventorySync")
 local RequestInventory = Network.Get("RequestInventory")
 
@@ -1422,7 +1423,7 @@ local function isNearStallForE(): boolean
 	if not (root and root:IsA("BasePart")) then
 		return false
 	end
-	for _, name in ipairs({ "PasarIkan", "BlackMarketNPC" }) do
+	for _, name in ipairs({ "PasarIkan", "BlackMarketNPC", "CaravanLotNPC" }) do
 		local stall = Workspace:FindFirstChild(name)
 		if stall and stall:IsA("BasePart") then
 			-- Match the prompt's own activation range (20 studs by default)
@@ -1862,4 +1863,24 @@ ConsumableResult.OnClientEvent:Connect(function(payload: any)
 	elseif payload.reason == "NoPoisons" then
 		showToast("No Poison — trade at the Black Market first!", RED, 1.8)
 	end
+end)
+
+ShowToast.OnClientEvent:Connect(function(payload: any)
+	if typeof(payload) ~= "table" then
+		return
+	end
+	if typeof(payload.message) ~= "string" or #payload.message == 0 then
+		return
+	end
+	local tone = payload.tone
+	local accent = GOLD
+	if tone == "error" then
+		accent = RED
+	elseif tone == "warn" then
+		accent = GOLD
+	elseif tone == "success" then
+		accent = TEAL_BRIGHT
+	end
+	local duration = math.clamp(tonumber(payload.duration) or 2.6, 0.8, 6.0)
+	showToast(payload.message, accent, duration)
 end)

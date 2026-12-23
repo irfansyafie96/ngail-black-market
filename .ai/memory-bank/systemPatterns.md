@@ -8,6 +8,7 @@
   - `Bootstrap` — calls `Network.Init()` at startup.
   	  - `FishingManager` — Phase 1 fishing state machine, zone detection, rod access, fish roll, session counters.
 	  - `InventoryManager` — Phase 2 in-memory cooler grid per player, first-fit auto-placement, server validation of `MoveFish` / `DiscardFish`, `InventorySync`, and the `NgailInventoryBridge` BindableFunction used by `FishingManager`.
+  - `WorldBuilder` — lightweight Studio-safe NPC hook (adopts `Workspace.CaravanLotNPC` if present, attaches `Talk to Pak Mat` prompt, fires `ShowToast`; zero procedural geometry or lighting overrides).
   - Planned: PlayerDataService, MarketService, GearService, ZoneEventService.
 - **Client** (`StarterPlayerScripts.Client`, `src/client`):
   	  - `FishingUI` — Phase 1 UI (cast arc, bobber, tension reel, Catch Card, toast).
@@ -85,6 +86,7 @@ All remotes live under `ReplicatedStorage.Remotes` and are created by `Network.I
 | `UsePoisonRequest` | RemoteEvent | C->S | 2/s | 3 | `{}` |
 | `ZoneEffectChanged` | RemoteEvent | S->C | - | 3 | `{ zoneId, effect, endsAt? }` |
 | `BuyGearRequest` | RemoteEvent | C->S | 2/s | 4 | `{ gearType: "Rod"\|"Box"\|"Caravan", targetTier }` |
+| `ShowToast` | RemoteEvent | S->C | - | 4 | `{ message, tone?: "info"\|"warn"\|"success"\|"error", duration? }` |
 | `GetPlayerData` | RemoteFunction | C->S | 1/s | 5 | request `{}` -> response `{ ok, data }` |
 | `DataChanged` | RemoteEvent | S->C | - | 5 | `{ reason, data: PlayerData }` |
 | `ZoneEventChanged` | RemoteEvent | S->C | - | 6 | `{ zoneId, active, eventType?, endsAt? }` |
